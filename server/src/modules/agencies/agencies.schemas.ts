@@ -20,6 +20,14 @@ export const registerAgencySchema = z.object({
   }),
 });
 
+// TransitPro team · "Add agency": no password here, the owner chooses it with the emailed code
+export const createAgencySchema = z.object({
+  agency: registerAgencySchema.shape.agency,
+  owner: registerAgencySchema.shape.owner.omit({ password: true }),
+  branches: z.array(z.object({ name: z.string().trim().min(2).max(60), city: z.string().trim().min(2).max(60), address: z.string().trim().min(3).max(200) })).max(20).default([]),
+});
+export type CreateAgencyInput = z.infer<typeof createAgencySchema>;
+
 export const agencyIdParams = z.object({ id: z.string().min(1).max(40) });
 
 export const rejectAgencySchema = z.object({

@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { AppLayout } from './AppLayout';
-import { PublicOnly, RequireUser } from './guards';
+import { PublicOnly, RequireUser, isSetup } from './guards';
 import { ADMIN_BOTTOM, ADMIN_NAV, AGENCY_BOTTOM, AGENCY_NAV } from './nav';
 import { LoginPage } from '../modules/auth/LoginPage';
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage';
@@ -14,6 +14,9 @@ import { AdminAgencyDetailPage } from '../modules/agencies/AdminAgencyDetailPage
 import { AdminPaymentsPage } from '../modules/agencies/AdminPaymentsPage';
 import { AdminPayoutsPage } from '../modules/agencies/AdminPayoutsPage';
 import { AdminRevenuePage } from '../modules/agencies/AdminRevenuePage';
+import { AdminAddAgencyPage } from '../modules/agencies/AdminAddAgencyPage';
+import { ActivityPage } from '../modules/audit/ActivityPage';
+import { SetupHomePage } from '../modules/agencies/SetupHomePage';
 import { BranchesPage } from '../modules/agencies/BranchesPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { ComingSoonPage } from '../modules/dashboard/ComingSoonPage';
@@ -37,7 +40,9 @@ export function AppRoutes() {
         <Route index element={<RequireUser area="admin">{(me) => <AdminOverviewPage me={me} />}</RequireUser>} />
         <Route path="verify" element={<AdminAgenciesPage />} />
         <Route path="agencies" element={<AdminAgencyListPage />} />
+        <Route path="agencies/new" element={<AdminAddAgencyPage />} />
         <Route path="agencies/:id" element={<AdminAgencyDetailPage />} />
+        <Route path="activity" element={<ActivityPage admin />} />
         <Route path="payments" element={<AdminPaymentsPage />} />
         <Route path="payouts" element={<AdminPayoutsPage />} />
         <Route path="revenue" element={<AdminRevenuePage />} />
@@ -48,11 +53,12 @@ export function AppRoutes() {
 
       {/* Agency staff */}
       <Route element={<RequireUser area="agency">{(me) => <AppLayout me={me} nav={AGENCY_NAV} bottom={AGENCY_BOTTOM} />}</RequireUser>}>
-        <Route index element={<RequireUser area="agency">{(me) => <DashboardPage me={me} />}</RequireUser>} />
+        <Route index element={<RequireUser area="agency">{(me) => (isSetup(me) ? <SetupHomePage me={me} /> : <DashboardPage me={me} />)}</RequireUser>} />
         <Route path="parcels" element={<ParcelsPage />} />
         <Route path="parcels/new" element={<RequireUser area="agency">{(me) => <RegisterParcelPage me={me} />}</RequireUser>} />
         <Route path="parcels/:id" element={<RequireUser area="agency">{(me) => <ParcelDetailPage me={me} />}</RequireUser>} />
         <Route path="branches" element={<BranchesPage />} />
+        <Route path="activity" element={<ActivityPage />} />
         <Route path="trips" element={<ComingSoonPage by="Joy (Booking)" title="Trips & booking" icon="ticket" text="Routes, trips, seat maps and counter ticket sales. Server: Joy (Booking)." />} />
         <Route path="schedule" element={<ComingSoonPage by="Joy (Booking)" title="Schedule" icon="cal" text="The week's departures per route, drivers and buses assigned to each trip." />} />
         <Route path="live" element={<ComingSoonPage by="Fidel (staff app GPS) + Lead" title="Live tracking" icon="pin" text="Buses and couriers on a map, from the staff app's GPS." />} />

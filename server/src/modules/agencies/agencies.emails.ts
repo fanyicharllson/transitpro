@@ -28,6 +28,23 @@ export function applicationReceivedEmail(agencyName: string, owner: { email: str
   };
 }
 
+// The TransitPro team added the agency: the owner sets a password
+export function addedByTeamEmail(agencyName: string, owner: { email: string; fullName: string }): Email {
+  const first = owner.fullName.trim().split(/\s+/)[0] || 'there';
+  return {
+    to: owner.email,
+    subject: `${agencyName} is on TransitPro`,
+    preheader: 'Choose your password to open your dashboard.',
+    greeting: `Hi ${first},`,
+    paragraphs: [
+      `The TransitPro team opened the account of ${agencyName}. You are its owner.`,
+      `To choose your password, open the dashboard, press "Forgot password" and enter ${owner.email}. You will get a 6-digit code.`,
+    ],
+    button: { label: 'Choose your password', url: `${env.WEB_URL}/forgot-password` },
+    footnote: `You get this email because ${agencyName} gave ${owner.email} as its owner.`,
+  };
+}
+
 export function verifiedEmail(agency: AgencyContact): Email {
   return {
     to: agency.email,

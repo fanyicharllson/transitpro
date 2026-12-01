@@ -15,6 +15,7 @@ import {
 } from './parcels.schemas';
 import * as parcels from './parcels.service';
 import { publish } from '../../lib/realtime';
+import { audit } from '../../lib/audit';
 
 // Owner: Lead (Fanyi Charllson). Parcels & Courier.
 // Route style every module copies: validate -> role check -> call service -> { data }.
@@ -45,7 +46,7 @@ parcelsRouter.use((req, res, next) => {
 });
 
 // Counter agent registers, weighs, photographs and seals the parcel; the answer holds the delivery code ONCE
-parcelsRouter.post('/', requireRole('COUNTER_AGENT', 'BRANCH_MANAGER'), validate({ body: registerParcelSchema }), async (req, res) => {
+parcelsRouter.post('/', requireRole('COUNTER_AGENT', 'BRANCH_MANAGER'), validate({ body: registerParcelSchema }), audit('parcel.register'), async (req, res) => {
   res.status(201).json({ data: await parcels.registerParcel(req.body, staff(req)) });
 });
 
@@ -86,6 +87,7 @@ parcelsRouter.post(
   '/:id/cod-payment',
   requireRole('COURIER', 'COUNTER_AGENT', 'BRANCH_MANAGER'),
   validate({ params: idParam, body: codPaymentSchema }),
+  audit('parcel.cod_payment', (req) => req.body.method),
   async (req, res) => {
     res.json({ data: await parcels.payCashOnDelivery(id(req), req.body, staff(req)) });
   },
@@ -96,6 +98,7 @@ parcelsRouter.post(
   '/:id/fee-payment',
   requireRole('COUNTER_AGENT', 'BRANCH_MANAGER'),
   validate({ params: idParam, body: feePaymentSchema }),
+  audit('parcel.fee_payment', (req) => req.body.method),
   async (req, res) => {
     res.json({ data: await parcels.payFee(id(req), req.body, staff(req)) });
   },
@@ -106,6 +109,7 @@ parcelsRouter.post(
   '/:id/deliver',
   requireRole('COURIER', 'COUNTER_AGENT', 'BRANCH_MANAGER'),
   validate({ params: idParam, body: deliverSchema }),
+  audit('parcel.deliver'),
   async (req, res) => {
     res.json({ data: await parcels.deliver(id(req), req.body, staff(req)) });
   },
@@ -116,6 +120,7 @@ parcelsRouter.post(
   '/:id/refuse',
   requireRole('COURIER', 'COUNTER_AGENT', 'BRANCH_MANAGER'),
   validate({ params: idParam, body: refuseSchema }),
+  audit('parcel.refuse', (req) => req.body.reason),
   async (req, res) => {
     res.json({ data: await parcels.refuse(id(req), req.body.reason, staff(req)) });
   },
@@ -126,6 +131,7 @@ parcelsRouter.post(
   '/:id/release-hold',
   requireRole('BRANCH_MANAGER'),
   validate({ params: idParam, body: z.object({ note: z.string().trim().min(5).max(500) }) }),
+  audit('parcel.release_hold', (req) => req.body.note),
   async (req, res) => {
     res.json({ data: await parcels.releaseHold(id(req), req.body.note, staff(req)) });
   },

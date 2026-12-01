@@ -102,7 +102,7 @@ export function useRealtime(me: Me | null | undefined) {
     // messages sent while we were away are lost, the data is not.
     const connect = () => {
       setState('connecting');
-      es = new EventSource('/api/events', { withCredentials: true });
+      es = new EventSource('/api/v1/events', { withCredentials: true });
       for (const [type, h] of handlers) es.addEventListener(type, h as EventListener);
       es.addEventListener('ready', () => {
         setState('live');

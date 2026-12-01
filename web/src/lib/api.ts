@@ -18,7 +18,7 @@ export class ApiError extends Error {
 }
 
 export const http = axios.create({
-  baseURL: '/api',
+  baseURL: '/api/v1',
   withCredentials: true,
   timeout: 30_000,
   headers: { Accept: 'application/json' },

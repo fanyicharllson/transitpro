@@ -27,7 +27,15 @@ export const AGENCY_NAV: NavItem[] = [
   { label: 'Messages', to: '/messages', icon: 'chat' },
   { label: 'Reports', to: '/reports', icon: 'chart', roles: ['BRANCH_MANAGER', 'ACCOUNTANT', 'FLEET_MANAGER'] },
   { label: 'Branches', to: '/branches', icon: 'building', roles: [] }, // owner only
+  { label: 'Activity log', to: '/activity', icon: 'shield', roles: [] }, // owner only
 ];
+
+// Setup mode: the agency is waiting for verification (see isSetup in guards.tsx)
+export const SETUP_NAV: NavItem[] = [
+  { label: 'Getting started', to: '/', icon: 'dash' },
+  { label: 'Branches', to: '/branches', icon: 'building' },
+];
+export const SETUP_PATHS = ['/', '/branches', '/settings', '/support'];
 
 // The TransitPro team's own menu (PLATFORM_ADMIN)
 export const ADMIN_NAV: NavItem[] = [
@@ -37,6 +45,7 @@ export const ADMIN_NAV: NavItem[] = [
   { label: 'Revenue', to: '/admin/revenue', icon: 'chart' },
   { label: 'Payments', to: '/admin/payments', icon: 'wallet' },
   { label: 'Payouts', to: '/admin/payouts', icon: 'send' },
+  { label: 'Activity log', to: '/admin/activity', icon: 'shield' },
   { label: 'Customers', to: '/admin/customers', icon: 'users' },
   { label: 'Reports', to: '/admin/reports', icon: 'chart' },
 ];

@@ -192,6 +192,24 @@ model PasswordReset {
   @@index([userId])
 }
 
+// Who did what, when, from where. Append-only: a database trigger refuses UPDATE and DELETE.
+// No relations on purpose: a line stays even if its user or agency is removed.
+model AuditLog {
+  id         String   @id @default(cuid())
+  at         DateTime @default(now())
+  action     String // "agency.approve", "auth.login_failed", "payout.withdraw"...
+  actorId    String?
+  actorName  String?
+  actorRole  Role?
+  agencyId   String?
+  entityId   String? // the parcel, agency, payout... concerned
+  ip         String?
+  detail     String?
+
+  @@index([agencyId, at])
+  @@index([at])
+}
+
 model Agency {
   id                     String       @id @default(cuid())
   name                   String

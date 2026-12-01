@@ -8,6 +8,7 @@ import {
   adminListQuery,
   adminPaymentsQuery,
   agencyIdParams,
+  createAgencySchema,
   branchSchema,
   documentTypeParams,
   payoutAccountSchema,
@@ -23,6 +24,7 @@ import * as payouts from '../payouts/payouts.service';
 import * as agencies from './agencies.service';
 import { z } from 'zod';
 import { publish } from '../../lib/realtime';
+import { audit, record } from '../../lib/audit';
 
 // Owner: Lead (Fanyi Charllson). SaaS layer: agency sign-up, verification, public profiles.
 // Screens: web "Register your agency" + platform admin; customer app Verified agencies + Agency profile.
@@ -41,6 +43,7 @@ agenciesRouter.get('/:slug', async () => {
 agenciesRouter.post('/register', authLimiter, validate({ body: registerAgencySchema }), async (req, res) => {
   const { tokenVersion, ...result } = await agencies.registerAgency(req.body);
   setSessionCookie(res, { id: result.user.id, tokenVersion });
+  record(req, { action: 'agency.register', actorId: result.user.id, actorName: result.user.fullName, actorRole: 'AGENCY_OWNER', agencyId: result.agency.id, entityId: result.agency.id, detail: result.agency.name });
   publish({ team: true }, { type: 'agency.registered', agencyId: result.agency.id, name: result.agency.name });
   res.status(201).json({ data: result });
 });
@@ -71,6 +74,7 @@ agenciesRouter.put(
   '/me/documents/:type',
   documentLimiter,
   validate({ params: documentTypeParams }),
+  audit('agency.document_upload', (req) => String(req.params.type)),
   express.raw({ type: Object.keys(documents.DOCUMENT_MIME), limit: '5mb' }),
   async (req, res) => {
     const agency = ownerAgency(req);
@@ -89,7 +93,7 @@ agenciesRouter.get('/documents/:id/file', validate({ params: agencyIdParams }), 
   res.send(file.bytes);
 });
 // Rejected agency: documents fixed, ask the team to check again
-agenciesRouter.post('/me/resubmit', async (req, res) => {
+agenciesRouter.post('/me/resubmit', audit('agency.resubmit'), async (req, res) => {
   const a = await agencies.resubmit(ownerAgency(req).id);
   res.json({ data: a });
   publish({ team: true, agencyId: a.id }, { type: 'agency.status', agencyId: a.id, name: a.name, status: a.status });
@@ -102,6 +106,7 @@ agenciesRouter.get('/me/badge', async (req, res) => {
 agenciesRouter.post(
   '/me/badge',
   validate({ body: z.object({ method: z.enum(['MTN_MOMO', 'ORANGE_MONEY']), payerPhone: phoneSchema }) }),
+  audit('agency.badge_buy'),
   async (req, res) => {
     const a = ownerAgency(req);
     const owner = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { id: true, fullName: true } });
@@ -110,15 +115,15 @@ agenciesRouter.post(
 );
 
 // Where TransitPro sends the agency's money (owner)
-agenciesRouter.put('/me/payout-account', requireRole('AGENCY_OWNER'), validate({ body: payoutAccountSchema }), async (req, res) => {
-  res.json({ data: await payouts.setAccount(agencyIdOf(req), req.body) });
+agenciesRouter.put('/me/payout-account', requireRole('AGENCY_OWNER'), validate({ body: payoutAccountSchema }), audit('agency.payout_account'), async (req, res) => {
+  res.json({ data: await payouts.setAccount(agencyIdOf(req, { allowPending: true }), req.body) });
 });
 // Every staff member of the agency (destination lists, filters). Works while the agency is PENDING
 // so the owner can prepare branches before the approval.
 agenciesRouter.get('/me/branches', async (req, res) => {
   res.json({ data: await agencies.listBranches(agencyIdOf(req, { allowPending: true })) });
 });
-agenciesRouter.post('/me/branches', requireRole('AGENCY_OWNER'), validate({ body: branchSchema }), async (req, res) => {
+agenciesRouter.post('/me/branches', requireRole('AGENCY_OWNER'), validate({ body: branchSchema }), audit('agency.branch_add', (req) => `${req.body.city} · ${req.body.name}`), async (req, res) => {
   res.status(201).json({ data: await agencies.addBranch(agencyIdOf(req, { allowPending: true }), req.body) });
 });
 
@@ -135,20 +140,26 @@ agenciesRouter.get('/admin/list', requirePlatformAdmin, validate({ query: adminL
 agenciesRouter.get('/admin/payments', requirePlatformAdmin, validate({ query: adminPaymentsQuery }), async (req, res) => {
   res.json({ data: await admin.payments(req.query as unknown as z.infer<typeof adminPaymentsQuery>) });
 });
+// The team adds a client organisation itself: verified at once, the owner chooses a password by email
+agenciesRouter.post('/admin', requirePlatformAdmin, validate({ body: createAgencySchema }), audit('agency.create', (req) => req.body.agency.name), async (req, res) => {
+  const a = await agencies.createByTeam(req.body);
+  res.status(201).json({ data: a });
+  publish({ team: true }, { type: 'agency.status', agencyId: a.id, name: a.name, status: a.status });
+});
 agenciesRouter.get('/admin/:id', requirePlatformAdmin, validate({ params: agencyIdParams }), async (req, res) => {
   res.json({ data: await admin.detail(String(req.params.id)) });
 });
-agenciesRouter.post('/admin/:id/suspend', requirePlatformAdmin, validate({ params: agencyIdParams, body: rejectAgencySchema }), async (req, res) => {
+agenciesRouter.post('/admin/:id/suspend', requirePlatformAdmin, validate({ params: agencyIdParams, body: rejectAgencySchema }), audit('agency.suspend', (req) => req.body.reason), async (req, res) => {
   const a = await admin.suspend(String(req.params.id), req.body.reason);
   res.json({ data: a });
   publish({ team: true, agencyId: a.id }, { type: 'agency.status', agencyId: a.id, name: a.name, status: a.status });
 });
-agenciesRouter.post('/admin/:id/reactivate', requirePlatformAdmin, validate({ params: agencyIdParams }), async (req, res) => {
+agenciesRouter.post('/admin/:id/reactivate', requirePlatformAdmin, validate({ params: agencyIdParams }), audit('agency.reactivate'), async (req, res) => {
   const a = await admin.reactivate(String(req.params.id));
   res.json({ data: a });
   publish({ team: true, agencyId: a.id }, { type: 'agency.status', agencyId: a.id, name: a.name, status: a.status });
 });
-agenciesRouter.post('/admin/:id/approve', requirePlatformAdmin, validate({ params: agencyIdParams }), async (req, res) => {
+agenciesRouter.post('/admin/:id/approve', requirePlatformAdmin, validate({ params: agencyIdParams }), audit('agency.approve'), async (req, res) => {
   const a = await agencies.approve(String(req.params.id));
   res.json({ data: a });
   publish({ team: true, agencyId: a.id }, { type: 'agency.status', agencyId: a.id, name: a.name, status: a.status });
@@ -157,6 +168,7 @@ agenciesRouter.post(
   '/admin/:id/reject',
   requirePlatformAdmin,
   validate({ params: agencyIdParams, body: rejectAgencySchema }),
+  audit('agency.reject', (req) => req.body.reason),
   async (req, res) => {
     const a = await agencies.reject(String(req.params.id), req.body.reason);
     res.json({ data: a });

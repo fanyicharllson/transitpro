@@ -132,17 +132,36 @@ const transport =
       })
     : null;
 
-// Sends now and throws if Gmail refuses. Used by the email:test script.
+// Brevo's HTTPS API: works where the host blocks SMTP
+async function sendWithBrevo(email: Email, text: string): Promise<void> {
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      sender: { name: env.EMAIL_FROM_NAME, email: env.BREVO_SENDER },
+      to: [{ email: email.to }],
+      subject: email.subject,
+      htmlContent: renderHtml(email),
+      textContent: text,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw Object.assign(new Error('Brevo refused the email'), { code: `BREVO_${res.status}` });
+}
+
+// Sends now and throws if the provider refuses. Used by the email:test script.
 export async function sendEmail(email: Email): Promise<void> {
   const text = renderText(email);
 
-  if (!transport) {
+  const brevo = env.BREVO_API_KEY && env.BREVO_SENDER;
+  if (!brevo && !transport) {
     console.log(`\n[EMAIL to ${email.to}] ${email.subject}\n${text}\n`);
     return;
   }
 
   try {
-    await transport.sendMail({
+    if (brevo) return await sendWithBrevo(email, text);
+    await transport!.sendMail({
       // Gmail only sends "from" the account itself; the display name is free
       from: { name: env.EMAIL_FROM_NAME, address: env.SMTP_USER },
       to: email.to,
@@ -154,7 +173,7 @@ export async function sendEmail(email: Email): Promise<void> {
     // Error code only (EAUTH = wrong app password, ECONNECTION = network...).
     // Never the subject or body (they can hold a code) nor the full error (it can hold addresses).
     const code = (err as { code?: string }).code ?? 'UNKNOWN';
-    console.error(`[EMAIL] Gmail did not send an email: ${code}`);
+    console.error(`[EMAIL] an email was not sent: ${code}`);
     throw new Error('Email could not be sent');
   }
 }

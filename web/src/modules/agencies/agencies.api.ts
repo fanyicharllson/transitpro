@@ -101,7 +101,7 @@ async function shrinkImage(file: File, max = 2000): Promise<Blob> {
 }
 
 // The file opens in a new tab, through the server (owner or TransitPro team only)
-export const documentFileUrl = (id: string) => `/api/agencies/documents/${encodeURIComponent(id)}/file`;
+export const documentFileUrl = (id: string) => `/api/v1/agencies/documents/${encodeURIComponent(id)}/file`;
 
 export function useResubmit() {
   const qc = useQueryClient();
@@ -146,6 +146,18 @@ export function useAdminAgencies(filters: AdminAgencyFilters) {
 
 export function useAdminAgency(id: string | null) {
   return useQuery({ queryKey: keys.adminAgency(id ?? ''), queryFn: () => api.get<AdminAgencyDetail>(`/agencies/admin/${id}`), enabled: !!id });
+}
+
+export function useCreateAgency() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: {
+      agency: { name: string; headOffice: string; phone: string; email: string };
+      owner: { fullName: string; email: string; phone: string };
+      branches: { name: string; city: string; address: string }[];
+    }) => api.post<{ id: string; name: string }>('/agencies/admin', v),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
+  });
 }
 
 export function useSuspendAgency() {

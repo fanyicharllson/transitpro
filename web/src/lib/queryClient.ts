@@ -35,6 +35,7 @@ export const keys = {
   adminAgencies: (filters?: object) => (filters ? (['admin', 'agencies', filters] as const) : (['admin', 'agencies'] as const)),
   adminAgency: (id: string) => ['admin', 'agency', id] as const,
   adminPayments: (filters: object) => ['admin', 'payments', filters] as const,
+  audit: (scope: string, filters: object) => ['audit', scope, filters] as const,
   payoutAgencies: ['admin', 'payouts', 'agencies'] as const,
   payoutHistory: (filters: object) => ['admin', 'payouts', 'history', filters] as const,
 };

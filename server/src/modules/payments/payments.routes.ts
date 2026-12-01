@@ -6,6 +6,16 @@ import { isValidWebhookSignature } from '../../lib/notchpay';
 import * as payments from './payments.service';
 import * as payouts from '../payouts/payouts.service';
 
+// The parts of a Notch Pay message that may hold a reference
+interface Message {
+  reference?: unknown;
+  merchant_reference?: unknown;
+  trxref?: unknown;
+  transaction?: Message;
+  transfer?: Message;
+  data?: Message;
+}
+
 // Owner: Lead (Fanyi Charllson)
 export const paymentsRouter = Router();
 
@@ -16,7 +26,7 @@ paymentsRouter.post('/webhooks/notchpay', async (req, res) => {
     res.status(401).json({ error: { code: 'BAD_SIGNATURE', message: 'Invalid signature' } });
     return;
   }
-  const body = (req.body ?? {}) as Record<string, any>;
+  const body = (req.body ?? {}) as Message;
   const candidates = [
     body.data?.reference,
     body.data?.transaction?.reference,

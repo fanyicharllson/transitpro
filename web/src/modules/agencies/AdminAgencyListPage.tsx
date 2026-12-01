@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router';
 import type { AgencyStatus } from '@contracts/api-types';
 import { PageHeader } from '../../app/AppLayout';
+import { Button } from '../../components/ui/Button';
 import { Badge, Card, EmptyState, ErrorState, SkeletonRows } from '../../components/ui/Feedback';
 import { FilterTabs, Pager, SearchBox, useUrlFilters } from '../../components/ui/ListTools';
 import { VerifiedSeal } from '../../components/ui/VerifiedBadge';
@@ -33,7 +34,7 @@ export function AdminAgencyListPage() {
 
   return (
     <>
-      <PageHeader title="All agencies" subtitle="Every agency that signed up on TransitPro. Open one to see its documents and money, or to suspend it." />
+      <PageHeader title="All agencies" subtitle="Every agency that signed up on TransitPro. Open one to see its documents and money, or to suspend it." actions={<Button icon="plus" onClick={() => navigate('/admin/agencies/new')}>Add an agency</Button>} />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
           <FilterTabs label="Status" tabs={TABS} value={status} onChange={(v) => f.set({ status: v })} />

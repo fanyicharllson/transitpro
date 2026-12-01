@@ -1,10 +1,10 @@
 import type { AgencyRegistered, BranchRow, PendingAgency, PlatformOverview } from '@contracts/api-types';
 import { prisma } from '../../lib/prisma';
 import { queueEmail } from '../../lib/email';
-import { applicationReceivedEmail, rejectedEmail, verifiedEmail } from './agencies.emails';
+import { addedByTeamEmail, applicationReceivedEmail, rejectedEmail, verifiedEmail } from './agencies.emails';
 import { badRequest, conflict, notFound } from '../../lib/http-error';
 import { hashPassword, publicUser } from '../auth/auth.service';
-import type { RegisterAgencyInput } from './agencies.schemas';
+import type { CreateAgencyInput, RegisterAgencyInput } from './agencies.schemas';
 import { agenciesToPay } from '../payouts/payouts.service';
 import { env } from '../../config/env';
 
@@ -61,6 +61,27 @@ export async function registerAgency(input: RegisterAgencyInput): Promise<Agency
 
   queueEmail(applicationReceivedEmail(created.agency.name, created.user));
   return { user: publicUser(created.user), agency: created.agency, tokenVersion: created.user.tokenVersion };
+}
+
+// A client organisation added by the TransitPro team (contract signed on paper): verified at once.
+// The owner has no password yet: "Forgot password" with the code sent to their email sets it.
+export async function createByTeam(input: CreateAgencyInput) {
+  const { agency, owner, branches } = input;
+  const taken = await prisma.user.findFirst({ where: { OR: [{ email: owner.email }, { phone: owner.phone }] } });
+  if (taken) throw conflict('An account with this owner email or phone already exists');
+  const slug = await uniqueSlug(agency.name);
+  const created = await prisma.$transaction(async (tx) => {
+    const a = await tx.agency.create({
+      data: { ...agency, slug, status: 'APPROVED', verifiedAt: new Date(), branches: { create: branches } },
+      select: { id: true, name: true, slug: true, status: true },
+    });
+    await tx.user.create({
+      data: { ...owner, role: 'AGENCY_OWNER', agencyId: a.id, employee: { create: { agencyId: a.id, jobTitle: 'Owner' } } },
+    });
+    return a;
+  });
+  queueEmail(addedByTeamEmail(created.name, owner));
+  return created;
 }
 
 // ─────────────── Branches ───────────────

@@ -24,6 +24,10 @@ const schema = z
       .string()
       .default('')
       .transform((v) => v.replace(/\s/g, '')), // Google shows it as "abcd efgh ijkl mnop"
+    // Online: hosts such as Render (free) and Railway block SMTP, so emails leave through Brevo's HTTPS API instead.
+    // brevo.com: free, 300 emails a day. BREVO_SENDER = an address verified in Brevo (Senders). Used before SMTP when set.
+    BREVO_API_KEY: z.string().trim().default(''),
+    BREVO_SENDER: z.string().trim().default(''),
     EMAIL_FROM_NAME: z.string().default('TransitPro'),
     // Web dashboard address, used for the buttons in emails
     WEB_URL: z.string().url().default('http://localhost:5173'),
@@ -48,21 +52,28 @@ const schema = z
     TRANSITPRO_PAYOUT_NAME: z.string().trim().default(''),
     TRANSITPRO_PAYOUT_PHONE: z.string().trim().default(''),
     TRANSITPRO_PAYOUT_CHANNEL: z.enum(['cm.mtn', 'cm.orange', '']).default(''),
+    // The school demo runs online with Notch Pay's SANDBOX: 'true' allows test keys in production (no real money moves)
+    DEMO_MODE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+    // How many proxies stand in front of the server (the host's load balancer, the web gateway): needed to see the
+    // visitor's real address for rate limits and the audit log
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
+    // Requests per IP per 15 minutes. Raised only for a load test, where 200 users share one address.
+    RATE_LIMIT: z.coerce.number().int().min(10).max(1_000_000).default(300),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   })
   .refine((e) => e.NODE_ENV !== 'production' || !/localhost/.test(e.CORS_ORIGINS), {
     message: 'In production CORS_ORIGINS must list the real website, not localhost',
     path: ['CORS_ORIGINS'],
   })
-  // Online, codes must really be emailed, never printed in the logs
-  // Online, never with sandbox keys, and never live keys while developing
-  .refine((e) => !e.NOTCHPAY_PUBLIC_KEY || (e.NODE_ENV === 'production') !== /test/.test(e.NOTCHPAY_PUBLIC_KEY), {
-    message: 'Use Notch Pay TEST keys while developing and LIVE keys only in production',
+  // Online, never with sandbox keys (except the demo), and never live keys while developing
+  .refine((e) => !e.NOTCHPAY_PUBLIC_KEY || (e.NODE_ENV === 'production' && !e.DEMO_MODE) !== /test/.test(e.NOTCHPAY_PUBLIC_KEY), {
+    message: 'Use Notch Pay TEST keys while developing (and in the demo, DEMO_MODE=true) and LIVE keys only in production',
     path: ['NOTCHPAY_PUBLIC_KEY'],
   })
-  .refine((e) => e.NODE_ENV !== 'production' || (e.SMTP_USER.length > 0 && e.SMTP_PASS.length > 0), {
-    message: 'In production SMTP_USER and SMTP_PASS are required (codes are sent by email)',
-    path: ['SMTP_USER'],
+  // Online, codes must really be emailed, never printed in the logs
+  .refine((e) => e.NODE_ENV !== 'production' || !!(e.BREVO_API_KEY && e.BREVO_SENDER) || !!(e.SMTP_USER && e.SMTP_PASS), {
+    message: 'In production set BREVO_API_KEY and BREVO_SENDER (or SMTP_USER and SMTP_PASS): codes are sent by email',
+    path: ['BREVO_API_KEY'],
   });
 
 const parsed = schema.safeParse(process.env);

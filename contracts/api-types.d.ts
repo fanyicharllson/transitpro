@@ -617,3 +617,17 @@ export interface PlatformOverview {
   money: { commissionAllTime: number; owedToAgencies: number; paidOutAllTime: number; minimumPayout: number };
   badges: { active: number; waitingVerification: number }; // paid badges: verified agencies / paid and waiting (priority)
 }
+
+// GET /audit/mine (owner) and GET /audit/admin (TransitPro team)     Screens: Web Activity log
+export interface AuditRow {
+  id: string;
+  at: string;
+  action: string; // "agency.approve", "auth.login_failed"...
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: Role | null;
+  agencyId: string | null;
+  entityId: string | null;
+  ip: string | null;
+  detail: string | null;
+}

@@ -10,11 +10,11 @@ function tooMany(_req: Request, res: Response) {
   res.status(429).json({ error: { code: 'TOO_MANY_REQUESTS', message: 'Too many requests, slow down and try again later' } });
 }
 
-// Whole API: 300 requests per 15 minutes per IP (stops scraping and floods).
+// Whole API: RATE_LIMIT (300) requests per 15 minutes per IP (stops scraping and floods).
 // The live-updates stream has its own limit (below): its reconnections must not eat the normal API budget.
 export const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 300,
+  limit: env.NODE_ENV === 'test' ? 1_000_000 : env.RATE_LIMIT,
   skip: (req) => req.path === '/api/events',
   standardHeaders: 'draft-8',
   legacyHeaders: false,
@@ -33,8 +33,19 @@ export const eventsLimiter = rateLimit({
 // Login / sign-up: 10 tries per 15 minutes per IP (stops password guessing)
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: env.NODE_ENV === 'test' ? 10_000 : 10,
   standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: tooMany,
+});
+
+// Same account tried from many addresses: 10 wrong passwords per 15 minutes per email, whatever the IP
+export const accountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: env.NODE_ENV === 'test' ? 20 : 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `email:${String(req.body?.email ?? '').slice(0, 200)}`, // after validate(): trimmed, lower case
+  standardHeaders: false,
   legacyHeaders: false,
   handler: tooMany,
 });

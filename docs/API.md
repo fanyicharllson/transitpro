@@ -1,5 +1,9 @@
 # TransitPro API contract
 
+> **Version:** the address is `/api/v1/...` (`/api/...` still works, it is the same v1). **Swagger:** `/api/v1/docs/`, built from the code, always up to date.
+> New (30 Nov 2026): `GET /audit/mine` (owner), `GET /audit/admin` (TransitPro team), `POST /agencies/admin` (add a client agency), `GET /health/ready`.
+> A sensitive route takes `audit('module.action')` after its role check (`server/src/lib/audit.ts`).
+
 Base URL: `http://localhost:4000/api` (dev). Web dev server proxies `/api` to it.
 
 This file is the agreement between the server, the web dashboard and the mobile app. **Change it before you change an endpoint**, and tell the people whose screens use it.
