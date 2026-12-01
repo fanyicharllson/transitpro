@@ -1,0 +1,12 @@
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+**/uploads
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+mobile
+docs

@@ -1,0 +1,35 @@
+# Load test, started by hand: Actions > Load test > Run workflow. Runs against the system started in the job.
+name: Load test
+
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Concurrent users
+        default: '200'
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the system (2 copies of the API)
+        env:
+          RATE_LIMIT: '1000000' # the 200 users share one address here
+        run: |
+          docker compose up --build --detach --wait --wait-timeout 180 --scale server=2
+          docker compose --profile seed run --rm seed
+      - uses: grafana/setup-k6-action@v1
+      - name: k6
+        env:
+          USERS: ${{ inputs.users }}
+        run: k6 run --env BASE_URL=http://localhost:8080 --env USERS="$USERS" --summary-export=k6-summary.json load/k6.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-test
+          path: k6-summary.json

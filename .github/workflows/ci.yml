@@ -1,0 +1,134 @@
+# Every push and pull request: static analysis, tests with coverage, builds, Docker images started for real.
+# On main, when ALL checks pass, the new version is deployed (see docs/DEPLOYMENT.md).
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  server:
+    name: Server · lint, types, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: transitpro
+          POSTGRES_PASSWORD: transitpro
+          POSTGRES_DB: transitpro_test
+        ports: ['5433:5432']
+        options: --health-cmd "pg_isready -U transitpro" --health-interval 3s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Static analysis (ESLint)
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Unit, API and tenant isolation tests (coverage must stay above 70 %)
+        run: npm run test:coverage
+      - name: Known vulnerabilities in the packages that run (the list is printed, a critical one stops the pipeline)
+        run: npm audit --omit=dev --audit-level=critical
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: server/coverage
+          if-no-files-found: ignore
+
+  web:
+    name: Web · lint, types, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Static analysis (ESLint)
+        run: npm run lint
+      - name: Types and build
+        run: npm run build
+      - name: Known vulnerabilities in the packages that run
+        run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Docker · the whole system starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start (2 copies of the API behind the gateway)
+        run: docker compose up --build --detach --wait --wait-timeout 180 --scale server=2
+      - name: Demo data
+        run: docker compose --profile seed run --rm seed
+      - name: Through the gateway - dashboard, API, documentation, log in
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:8080/api/v1/health/ready
+          curl -fsS http://localhost:8080/api/v1/docs/openapi.json | grep -q '"openapi"'
+          curl -fsS -c cookies -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' -d '{"email":"owner@savane.test","password":"Password123"}' http://localhost:8080/api/v1/auth/login | grep -q AGENCY_OWNER
+          curl -fsS -b cookies http://localhost:8080/api/v1/auth/me | grep -q 'Savane Express'
+      - name: Logs
+        if: failure()
+        run: docker compose ps; docker compose logs --tail 100
+
+  deploy:
+    name: Deploy
+    needs: [server, web, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - name: Ask the host to deploy this version
+        id: hook
+        env:
+          API_HOOK: ${{ secrets.DEPLOY_HOOK_API }}
+          WEB_HOOK: ${{ secrets.DEPLOY_HOOK_WEB }}
+        run: |
+          if [ -z "$API_HOOK" ]; then
+            echo "::notice::Not deployed: the secret DEPLOY_HOOK_API is not set yet (docs/DEPLOYMENT.md)"
+            echo "done=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          curl -fsS -X POST "$API_HOOK" -o /dev/null
+          if [ -n "$WEB_HOOK" ]; then curl -fsS -X POST "$WEB_HOOK" -o /dev/null; fi
+          echo "done=yes" >> "$GITHUB_OUTPUT"
+      - name: Wait until the new version answers
+        if: steps.hook.outputs.done == 'yes'
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then echo "::warning::Set the variable API_URL to check the deployment"; exit 0; fi
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 20 "$API_URL/api/v1/health/ready" | grep -q "$GITHUB_SHA"; then echo "Online: $GITHUB_SHA"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::The new version did not come online"; exit 1

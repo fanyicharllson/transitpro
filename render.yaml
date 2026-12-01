@@ -1,0 +1,45 @@
+# Render Blueprint: the live system. Render > New > Blueprint > this repository.
+# Deployments are asked by GitHub Actions (deploy hooks) after every check passed: automatic deploys stay off here.
+services:
+  - type: web
+    name: transitpro-api
+    runtime: docker
+    plan: free
+    region: frankfurt # the closest to Cameroon
+    dockerContext: .
+    dockerfilePath: ./server/Dockerfile
+    healthCheckPath: /api/health/ready
+    autoDeployTrigger: 'off'
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: DEMO_MODE, value: 'true' } # Notch Pay sandbox: no real money
+      - { key: TRUST_PROXY, value: '2' } # Render + the static site's rewrite: check it, docs/DEPLOYMENT.md
+      - { key: JWT_SECRET, generateValue: true }
+      # Filled in by hand in Render, never in this file:
+      - { key: DATABASE_URL, sync: false }
+      - { key: CORS_ORIGINS, sync: false }
+      - { key: WEB_URL, sync: false }
+      - { key: BREVO_API_KEY, sync: false }
+      - { key: BREVO_SENDER, sync: false }
+      - { key: GOOGLE_CLIENT_IDS, sync: false }
+      - { key: CLOUDINARY_CLOUD_NAME, sync: false }
+      - { key: CLOUDINARY_API_KEY, sync: false }
+      - { key: CLOUDINARY_API_SECRET, sync: false }
+      - { key: NOTCHPAY_PUBLIC_KEY, sync: false }
+      - { key: NOTCHPAY_PRIVATE_KEY, sync: false }
+      - { key: NOTCHPAY_HASH_KEY, sync: false }
+      - { key: TRANSITPRO_PAYOUT_NAME, sync: false }
+      - { key: TRANSITPRO_PAYOUT_PHONE, sync: false }
+      - { key: TRANSITPRO_PAYOUT_CHANNEL, sync: false }
+
+  - type: web
+    name: transitpro-web
+    runtime: static
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: 'off'
+    routes:
+      # Same address for the dashboard and the API: the session cookie stays first-party
+      - { type: rewrite, source: /api/*, destination: https://transitpro-api.onrender.com/api/* }
+      - { type: rewrite, source: /*, destination: /index.html }
