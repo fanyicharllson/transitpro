@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Start the system (2 copies of the API)
         env:
           RATE_LIMIT: '1000000' # the 200 users share one address here

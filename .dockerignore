@@ -3,7 +3,7 @@
 **/node_modules
 **/dist
 **/coverage
-**/uploads
+server/uploads
 **/*.tsbuildinfo
 **/.env
 **/.env.*
