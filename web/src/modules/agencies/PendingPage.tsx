@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import type { AgencyDocumentView, DocumentType, Me } from '@contracts/api-types';
 import { Badge, Skeleton } from '../../components/ui/Feedback';
@@ -23,19 +23,11 @@ export const DOCS: { type: DocumentType; t: string; sub: string }[] = [
   { type: 'TRANSPORT_LICENCE', t: 'Transport licence (Ministry of Transport)', sub: 'Required for intercity passenger transport' },
 ];
 
+// Suspended agencies (and the staff of an unverified one): a page of its own, without the dashboard
 export function PendingPage({ me }: { me: Me }) {
   const navigate = useNavigate();
   const logout = useLogout();
-  const refresh = useMe();
-  const toast = useToast();
-  const docs = useMyDocuments(me.role === 'AGENCY_OWNER');
-  useRealtime(me); // approved / rejected while this page is open: it changes by itself
-  const resubmit = useResubmit();
-  const rejected = me.agency?.status === 'REJECTED';
-  const suspended = me.agency?.status === 'SUSPENDED';
-  const owner = me.role === 'AGENCY_OWNER';
-  const uploaded = docs.data?.length ?? 0;
-
+  useRealtime(me); // reactivated while this page is open: it changes by itself
   return (
     <div className="flex min-h-screen flex-col gap-5 bg-canvas p-5">
       <header className="flex flex-wrap items-center gap-3 rounded-[22px] bg-surface px-[22px] py-3.5">
@@ -47,7 +39,24 @@ export function PendingPage({ me }: { me: Me }) {
           Log out
         </Button>
       </header>
+      <AgencyFile me={me} />
+    </div>
+  );
+}
 
+// The agency's verification file: status, reason, documents, badge, what happens next.
+// `children` = an extra block under the title (the checklist of the setup mode).
+export function AgencyFile({ me, children }: { me: Me; children?: ReactNode }) {
+  const refresh = useMe();
+  const toast = useToast();
+  const docs = useMyDocuments(me.role === 'AGENCY_OWNER');
+  const resubmit = useResubmit();
+  const rejected = me.agency?.status === 'REJECTED';
+  const suspended = me.agency?.status === 'SUSPENDED';
+  const owner = me.role === 'AGENCY_OWNER';
+  const uploaded = docs.data?.length ?? 0;
+
+  return (
       <div className="tp-page mx-auto flex w-full max-w-[1180px] flex-col gap-5">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex-[1_1_420px]">
@@ -89,8 +98,10 @@ export function PendingPage({ me }: { me: Me }) {
           </div>
         )}
 
+        {children}
+
         <div className="flex flex-wrap items-start gap-4">
-          <section aria-label="Documents" className="flex min-w-0 flex-[3_1_560px] flex-col gap-3.5 rounded-[22px] bg-surface p-6">
+          <section id="documents" aria-label="Documents" className="flex min-w-0 flex-[3_1_560px] flex-col gap-3.5 rounded-[22px] bg-surface p-6">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
                 <h2 className="text-[19px] font-extrabold text-ink">Legal documents</h2>
@@ -120,7 +131,7 @@ export function PendingPage({ me }: { me: Me }) {
             {[
               'You upload your 5 documents on this page.',
               'Our team checks them, usually within 48 hours. You get an email with the decision.',
-              'Once approved, this page opens your dashboard: add branches, staff and trips, then start selling.',
+              'Once approved, the full dashboard opens by itself: trips, parcels, staff and sales.',
             ].map((t, i) => (
               <div key={t} className="flex gap-3">
                 <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-white/15 text-[13px] font-extrabold">{i + 1}</span>
@@ -130,7 +141,6 @@ export function PendingPage({ me }: { me: Me }) {
           </section>
         </div>
       </div>
-    </div>
   );
 }
 

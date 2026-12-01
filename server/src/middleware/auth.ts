@@ -64,6 +64,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     where: { id: payload.sub },
     select: {
       id: true,
+      fullName: true,
       role: true,
       agencyId: true,
       isActive: true,
@@ -84,6 +85,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
   req.user = {
     id: user.id,
+    fullName: user.fullName,
     role: user.role,
     agencyId: user.agencyId,
     agencyStatus: user.agency?.status ?? null,
@@ -97,7 +99,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 // AGENCY_OWNER can do everything inside their own agency; PLATFORM_ADMIN everywhere.
 // Services must STILL filter by agencyId so one agency never sees another agency's data.
 export function requireRole(...roles: Role[]) {
-  return (req: Request, _res: Response, next: NextFunction) => {
+  const middleware = (req: Request, _res: Response, next: NextFunction) => {
     const role = req.user?.role;
     if (!role) return next(unauthorized());
     if (role === 'PLATFORM_ADMIN' || roles.includes(role)) return next();
@@ -106,6 +108,7 @@ export function requireRole(...roles: Role[]) {
     if (role === 'AGENCY_OWNER' && !roles.includes('PLATFORM_ADMIN')) return next();
     next(forbidden());
   };
+  return Object.assign(middleware, { roles }); // read by the OpenAPI document
 }
 
 // TransitPro team only: agency verification, commission rates
@@ -127,12 +130,14 @@ const AGENCY_BLOCKED: Record<Exclude<AgencyStatus, 'APPROVED'>, string> = {
 
 // Staff routes: the agency of the logged-in user (never trust an agencyId sent by the client).
 // Only a verified (APPROVED) agency can work: sell tickets, register parcels, pay staff...
-// The owner's sign-up screens (documents, first branches) pass { allowPending: true }.
+// Setup mode: the owner of an agency that is not verified yet (PENDING) or must fix its file (REJECTED) can
+// prepare it (documents, branches, payout account) but nothing goes live. Those routes pass { allowPending: true }.
+// A SUSPENDED agency stays blocked everywhere.
 export function agencyIdOf(req: Request, options: { allowPending?: boolean } = {}): string {
   const agencyId = req.user?.agencyId;
   const status = req.user?.agencyStatus;
   if (!agencyId || !status) throw forbidden('This account does not belong to an agency');
-  if (status === 'APPROVED' || (options.allowPending && status === 'PENDING')) return agencyId;
+  if (status === 'APPROVED' || (options.allowPending && (status === 'PENDING' || status === 'REJECTED'))) return agencyId;
   throw forbidden(AGENCY_BLOCKED[status]);
 }
 

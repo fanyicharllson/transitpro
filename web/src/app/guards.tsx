@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import type { Me } from '@contracts/api-types';
-import { Skeleton } from '../components/ui/Feedback';
+import { LogoMark } from '../components/ui/Logo';
 import { useMe } from '../modules/auth/auth.api';
 import { WEB_ROLES } from './nav';
 
@@ -9,37 +9,38 @@ import { WEB_ROLES } from './nav';
 //   not logged in ............ /login
 //   TransitPro team .......... /admin
 //   driver, courier, customer  /mobile-only (they use the mobile app)
-//   agency not APPROVED ...... /pending (documents, waiting for verification)
+//   owner, agency not verified  the dashboard in SETUP MODE (isSetup): documents, branches, payout account
+//   agency suspended ......... /pending (blocked, with the reason)
 //   everyone else ............ the agency dashboard
+
+// Setup mode: the agency is not verified yet, its owner prepares it. Nothing is public and nothing can be sold:
+// the server refuses every other agency action (agencyIdOf).
+export const isSetup = (me: Me): boolean =>
+  me.role === 'AGENCY_OWNER' && (me.agency?.status === 'PENDING' || me.agency?.status === 'REJECTED');
 
 export function homeFor(me: Me): string {
   if (me.role === 'PLATFORM_ADMIN') return '/admin';
   if (!WEB_ROLES.includes(me.role)) return '/mobile-only';
-  if (me.agency?.status !== 'APPROVED') return '/pending';
+  if (me.agency?.status !== 'APPROVED' && !isSetup(me)) return '/pending';
   return '/';
 }
 
-// Full-page skeleton while we ask the server who is logged in (no flash of the login page)
+// First load: a short branded splash while we ask the server who is logged in. Before that answer we do not
+// know the role, so we cannot draw the right menu: no fake sidebar. Skeletons are only used inside pages.
 export function AppSkeleton() {
   return (
-    <div role="status" aria-label="Loading" className="flex min-h-screen gap-5 bg-canvas p-5">
-      <div className="flex w-[232px] shrink-0 flex-col gap-4 rounded-3xl bg-surface p-5 max-[900px]:hidden">
-        <Skeleton className="h-9 w-36" />
-        <Skeleton className="h-16 w-full" />
-        {Array.from({ length: 7 }).map((_, i) => (
-          <Skeleton key={i} className="h-10 w-full" />
+    <div role="status" aria-label="Loading TransitPro" className="tp-fade flex min-h-screen flex-col items-center justify-center gap-5 bg-canvas">
+      <span className="tp-splash-mark">
+        <LogoMark size={64} />
+      </span>
+      <span className="text-[22px] font-extrabold tracking-[-0.4px] text-ink">
+        Transit<span className="text-primary">Pro</span>
+      </span>
+      <span aria-hidden="true" className="flex gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="tp-splash-dot h-2 w-2 rounded-full bg-primary" style={{ animationDelay: `${i * 160}ms` }} />
         ))}
-      </div>
-      <div className="flex flex-1 flex-col gap-5">
-        <Skeleton className="h-[50px] w-full max-w-[420px] rounded-full" />
-        <Skeleton className="h-9 w-72" />
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-36 rounded-[22px]" />
-          ))}
-        </div>
-        <Skeleton className="h-80 rounded-2xl" />
-      </div>
+      </span>
     </div>
   );
 }

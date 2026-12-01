@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Me } from '@contracts/api-types';
 import { Icon } from '../components/ui/Icon';
@@ -11,7 +11,8 @@ import { useLiveState, useRealtime } from '../lib/realtime';
 import { useLogout } from '../modules/auth/auth.api';
 import { useBranches, usePendingAgencies } from '../modules/agencies/agencies.api';
 import { parcelsFirstPage, useParcelStats } from '../modules/parcels/parcels.api';
-import { ROLE_LABEL, visibleNav, type NavItem } from './nav';
+import { isSetup } from './guards';
+import { ROLE_LABEL, SETUP_NAV, SETUP_PATHS, visibleNav, type NavItem } from './nav';
 
 const OFFICE = ['COUNTER_AGENT', 'BRANCH_MANAGER', 'AGENCY_OWNER'];
 
@@ -26,7 +27,8 @@ export function AppLayout({ me, nav, bottom, admin = false }: { me: Me; nav: Nav
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [pathname]);
 
-  const office = !admin && OFFICE.includes(me.role);
+  const setup = !admin && isSetup(me);
+  const office = !admin && !setup && OFFICE.includes(me.role);
   useRealtime(me);
   const stats = useParcelStats(office);
   const pending = usePendingAgencies(admin);
@@ -37,14 +39,27 @@ export function AppLayout({ me, nav, bottom, admin = false }: { me: Me; nav: Nav
 
   return (
     <div className="flex min-h-screen items-start gap-5 bg-canvas p-5 max-[900px]:flex-col max-[900px]:items-stretch max-[900px]:gap-3 max-[900px]:p-3">
-      <Sidebar me={me} items={visibleNav(nav, me.role)} bottom={bottom} badges={badges} admin={admin} open={open} onClose={() => setOpen(false)} />
+      <Sidebar me={me} items={setup ? SETUP_NAV : visibleNav(nav, me.role)} bottom={bottom} badges={badges} admin={admin} open={open} onClose={() => setOpen(false)} />
       <main className="flex min-w-0 flex-1 flex-col gap-[18px] pb-6">
         <TopBar me={me} admin={admin} office={office} onMenu={() => setOpen(true)} />
         {/* key = the page: each new page fades in, the same page with other filters does not */}
         <div key={pathname} className="tp-page flex min-w-0 flex-col gap-[18px]">
-          <Outlet />
+          {setup && <SetupBanner rejected={me.agency?.status === 'REJECTED'} />}
+          {/* A page of the verified dashboard opened by its address: back to Getting started */}
+          {setup && !SETUP_PATHS.includes(pathname) ? <Navigate to="/" replace /> : <Outlet />}
         </div>
       </main>
+    </div>
+  );
+}
+
+function SetupBanner({ rejected }: { rejected: boolean }) {
+  return (
+    <div role="status" className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-sm ${rejected ? 'bg-danger-tint text-danger' : 'bg-warning-tint text-warning'}`}>
+      <Icon name={rejected ? 'alert' : 'clock'} size={18} className="shrink-0" />
+      <span>
+        <b>{rejected ? 'Not approved yet' : 'Waiting for verification'}</b> · Nothing is public: customers cannot see your agency and you cannot sell yet.
+      </span>
     </div>
   );
 }
@@ -211,7 +226,7 @@ function TopBar({ me, admin, office, onMenu }: { me: Me; admin: boolean; office:
       )}
       <div className="flex-1" />
       <LiveBadge />
-      {!admin && <Messages />}
+      {!admin && !isSetup(me) && <Messages />}
       {(office || admin) && <Notifications admin={admin} />}
       <div ref={user.ref} className="relative">
         <button
