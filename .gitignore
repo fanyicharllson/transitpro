@@ -24,3 +24,6 @@ web/dist/
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Test reports
+coverage/
