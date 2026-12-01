@@ -7,6 +7,12 @@ Online ticketing, fleet and maintenance, secure parcel tracking, human resources
 
 ---
 
+**Run it:** `docker compose up --build`, then http://localhost:8080 · **Docs:** [requirements](docs/SRS.md) · [Docker, CI/CD, deployment](docs/DEPLOYMENT.md) · [tests](docs/TESTING.md) · [API](docs/API.md) · [test accounts](docs/TEST-ACCOUNTS.md)
+
+![CI/CD](https://github.com/fanyicharllson/transitpro/actions/workflows/ci.yml/badge.svg)
+
+---
+
 ## 1. The problem
 
 Most intercity bus agencies (Douala, Yaoundé, Bafoussam, Bamenda...) still run on paper and cash:

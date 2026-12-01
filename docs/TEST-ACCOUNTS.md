@@ -10,8 +10,8 @@ They exist in the shared development database. To create them again: `cd server 
 | What | Address |
 |---|---|
 | Web dashboard | http://localhost:5173 (run `server` → `npm run dev`, then `web` → `npm run dev`) |
-| API | http://localhost:4000/api |
-| API docs | `docs/API.md` |
+| API | http://localhost:4000/api/v1 |
+| API docs | http://localhost:4000/api/v1/docs/ and `docs/API.md` |
 
 ## Accounts
 
@@ -33,6 +33,24 @@ Agency: **Étoile Voyages** (verified). Branches: **Douala · Akwa** and **Yaoun
 | `customer@transitpro.test` | Marie Ekane | Customer | — | Customer app | Web says "use the mobile app" |
 
 Each person sees only the menu entries of their job; the server checks the role again on every request.
+
+## Second agency (tenant): Savane Express
+
+Verified. Branches: **Bafoussam · Marché A** and **Douala · Bonabéri**. Use it to show that one agency never sees the other's data.
+
+| Email | Role | Branch |
+|---|---|---|
+| `owner@savane.test` | Agency owner | all branches |
+| `manager@savane.test` | Branch manager | Bafoussam |
+| `agent@savane.test` | Counter agent | Bafoussam |
+| `bonaberi.agent@savane.test` | Counter agent | Douala · Bonabéri |
+| `driver@savane.test` | Driver | Bafoussam |
+| `courier@savane.test` | Courier | Douala · Bonabéri |
+| `fleet@savane.test` | Fleet manager | Bafoussam |
+| `hr@savane.test` | HR officer | Bafoussam |
+| `accountant@savane.test` | Accountant | Bafoussam |
+
+Online, the demo accounts have another password (`SEED_PASSWORD`), given privately: this file is public.
 
 ## A parcel from start to finish (who does what)
 
