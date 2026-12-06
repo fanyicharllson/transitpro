@@ -40,7 +40,7 @@ const withFuel = {
 export function fuelLitersPer100Km(fills: { liters: number; odometerKm: number }[]): number | null {
   if (fills.length < 2) return null;
   const sorted = [...fills].sort((x, y) => x.odometerKm - y.odometerKm);
-  const km = sorted[sorted.length - 1].odometerKm - sorted[0].odometerKm;
+  const km = (sorted.at(-1)?.odometerKm ?? 0) - sorted[0].odometerKm;
   if (km <= 0) return null;
   const liters = sorted.slice(1).reduce((sum, f) => sum + f.liters, 0);
   return Math.round((liters / km) * 1000) / 10; // one decimal: 27.9
@@ -49,7 +49,7 @@ export function fuelLitersPer100Km(fills: { liters: number; odometerKm: number }
 // Overdue counts as "soon": the dashboard must show it until the service is done
 export function isServiceDueSoon(nextServiceDue: Date | null, now = new Date()): boolean {
   if (!nextServiceDue) return false;
-  return nextServiceDue.getTime() - now.getTime() < SERVICE_SOON_DAYS * 24 * 3600_000;
+  return nextServiceDue.getTime() - now.getTime() < SERVICE_SOON_DAYS * 24 * 3_600_000;
 }
 
 function toBusRow(bus: BusWithFuel): BusRow {
@@ -204,7 +204,7 @@ export async function maintenanceHistory(busId: string, agencyId: string): Promi
 }
 
 // POST /fleet/maintenance: bus IN_MAINTENANCE (its upcoming trips stop selling), cost to Finance
-export async function openMaintenance(input: OpenMaintenanceInput, ctx: StaffContext): Promise<MaintenanceRecord> {
+export function openMaintenance(input: OpenMaintenanceInput, ctx: StaffContext): Promise<MaintenanceRecord> {
   return prisma.$transaction(async (tx) => {
     const bus = await tx.bus.findFirst({ where: { id: input.busId, agencyId: ctx.agencyId } });
     if (!bus) throw notFound('Bus');
@@ -227,7 +227,7 @@ export async function openMaintenance(input: OpenMaintenanceInput, ctx: StaffCon
 }
 
 // POST /fleet/maintenance/:id/complete: the bus is ACTIVE again, its trips can be sold
-export async function completeMaintenance(id: string, input: CompleteMaintenanceInput, agencyId: string): Promise<MaintenanceRecord> {
+export function completeMaintenance(id: string, input: CompleteMaintenanceInput, agencyId: string): Promise<MaintenanceRecord> {
   return prisma.$transaction(async (tx) => {
     const record = await tx.maintenanceRecord.findFirst({ where: { id, bus: { agencyId } }, include: { bus: true } });
     if (!record) throw notFound('Maintenance record');

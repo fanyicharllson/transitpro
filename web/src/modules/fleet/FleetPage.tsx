@@ -1,5 +1,4 @@
-import { useState, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { BusClass, BusRow } from '@contracts/api-types';
 import { PageHeader } from '../../app/AppLayout';
 import { Button } from '../../components/ui/Button';
@@ -65,71 +64,7 @@ export function FleetPage() {
           <FilterTabs label="Status" tabs={TABS} value={status} onChange={(v) => set({ status: v })} />
           <SearchBox value={q} onSearch={(v) => set({ q: v })} placeholder="Plate number" />
         </div>
-
-        {list.isPending ? (
-          <SkeletonRows rows={6} cols={6} />
-        ) : list.isError ? (
-          <ErrorState error={list.error} onRetry={() => list.refetch()} />
-        ) : list.data.items.length === 0 ? (
-          <EmptyState
-            icon={q ? 'search' : 'bus'}
-            title={q ? `No bus matches "${q}"` : status ? 'No bus with this status' : 'No bus yet'}
-            text={q ? 'Check the plate number.' : 'Add your buses: trips can only be scheduled on an active bus.'}
-            action={canEdit && !q && !status ? <Button icon="plus" onClick={() => setEditing('new')}>Add bus</Button> : undefined}
-          />
-        ) : (
-          <div className={`overflow-x-auto transition-opacity ${list.isPlaceholderData ? 'opacity-60' : ''}`}>
-            <table className="w-full min-w-[860px] text-sm">
-              <thead>
-                <tr className="text-left text-xs font-bold uppercase tracking-[0.5px] text-muted">
-                  <th className="px-4 py-3">Bus</th>
-                  <th className="px-4 py-3">Class · seats</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Odometer</th>
-                  <th className="px-4 py-3 text-right">Fuel use</th>
-                  <th className="px-4 py-3">Next service</th>
-                  {canEdit && <th className="px-4 py-3" aria-label="Actions" />}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line border-t border-line">
-                {list.data.items.map((b) => (
-                  <tr key={b.id} className="hover:bg-soft">
-                    <td className="px-4 py-3.5">
-                      <span className="block font-mono font-bold text-ink">{b.plateNumber}</span>
-                      <span className="block text-xs text-muted">{b.model}</span>
-                    </td>
-                    <td className="px-4 py-3.5 text-body">
-                      {b.busClass === 'VIP' ? <Badge tone="violet">VIP</Badge> : <Badge>Classic</Badge>} <span className="ml-1">{b.capacity} seats</span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-right tabular-nums text-body">{km(b.odometerKm)}</td>
-                    <td className="px-4 py-3.5 text-right tabular-nums text-body">{b.fuelLitersPer100Km === null ? '—' : `${b.fuelLitersPer100Km} L / 100 km`}</td>
-                    <td className="px-4 py-3.5">
-                      {b.nextServiceDue ? (
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="text-body">{day(b.nextServiceDue)}</span>
-                          {b.serviceDueSoon && <Badge tone={new Date(b.nextServiceDue) < new Date() ? 'red' : 'amber'}>{new Date(b.nextServiceDue) < new Date() ? 'Overdue' : 'Due soon'}</Badge>}
-                        </span>
-                      ) : (
-                        <span className="text-muted">Not planned</span>
-                      )}
-                    </td>
-                    {canEdit && (
-                      <td className="px-4 py-3.5 text-right">
-                        <Button variant="ghost" onClick={() => setEditing(b)}>
-                          Edit
-                        </Button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
+        <BusList list={list} q={q} status={status} canEdit={canEdit} onEdit={setEditing} />
         {list.data && <Pager page={page} total={list.data.total} limit={list.data.limit} noun="buses" onPage={(p) => set({ page: String(p) })} />}
       </Card>
 
@@ -138,7 +73,89 @@ export function FleetPage() {
   );
 }
 
-function Counter({ label, icon, status }: { label: string; icon: IconName; status?: BusStatus }) {
+function emptyTitle(q?: string, status?: BusStatus) {
+  if (q) return `No bus matches "${q}"`;
+  return status ? 'No bus with this status' : 'No bus yet';
+}
+
+function BusList({ list, q, status, canEdit, onEdit }: Readonly<{
+  list: ReturnType<typeof useBuses>;
+  q?: string;
+  status?: BusStatus;
+  canEdit: boolean;
+  onEdit: (bus: BusRow | 'new') => void;
+}>) {
+  if (list.isPending) return <SkeletonRows rows={6} cols={6} />;
+  if (list.isError) return <ErrorState error={list.error} onRetry={() => list.refetch()} />;
+  if (list.data.items.length === 0)
+    return (
+      <EmptyState
+        icon={q ? 'search' : 'bus'}
+        title={emptyTitle(q, status)}
+        text={q ? 'Check the plate number.' : 'Add your buses: trips can only be scheduled on an active bus.'}
+        action={canEdit && !q && !status ? <Button icon="plus" onClick={() => onEdit('new')}>Add bus</Button> : undefined}
+      />
+    );
+  return (
+    <div className={`overflow-x-auto transition-opacity ${list.isPlaceholderData ? 'opacity-60' : ''}`}>
+      <table className="w-full min-w-[860px] text-sm">
+        <thead>
+          <tr className="text-left text-xs font-bold uppercase tracking-[0.5px] text-muted">
+            <th className="px-4 py-3">Bus</th>
+            <th className="px-4 py-3">Class · seats</th>
+            <th className="px-4 py-3">Status</th>
+            <th className="px-4 py-3 text-right">Odometer</th>
+            <th className="px-4 py-3 text-right">Fuel use</th>
+            <th className="px-4 py-3">Next service</th>
+            {canEdit && <th className="px-4 py-3" aria-label="Actions" />}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line border-t border-line">
+          {list.data.items.map((b) => (
+            <tr key={b.id} className="hover:bg-soft">
+              <td className="px-4 py-3.5">
+                <span className="block font-mono font-bold text-ink">{b.plateNumber}</span>
+                <span className="block text-xs text-muted">{b.model}</span>
+              </td>
+              <td className="px-4 py-3.5 text-body">
+                {b.busClass === 'VIP' ? <Badge tone="violet">VIP</Badge> : <Badge>Classic</Badge>} <span className="ml-1">{b.capacity} seats</span>
+              </td>
+              <td className="px-4 py-3.5">
+                <Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge>
+              </td>
+              <td className="px-4 py-3.5 text-right tabular-nums text-body">{km(b.odometerKm)}</td>
+              <td className="px-4 py-3.5 text-right tabular-nums text-body">{b.fuelLitersPer100Km === null ? '—' : `${b.fuelLitersPer100Km} L / 100 km`}</td>
+              <td className="px-4 py-3.5">
+                <NextService bus={b} />
+              </td>
+              {canEdit && (
+                <td className="px-4 py-3.5 text-right">
+                  <Button variant="ghost" onClick={() => onEdit(b)}>
+                    Edit
+                  </Button>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// The date, and a warning when the service is close (amber) or already late (red)
+function NextService({ bus }: Readonly<{ bus: BusRow }>) {
+  if (!bus.nextServiceDue) return <span className="text-muted">Not planned</span>;
+  const late = new Date(bus.nextServiceDue) < new Date();
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="text-body">{day(bus.nextServiceDue)}</span>
+      {bus.serviceDueSoon && <Badge tone={late ? 'red' : 'amber'}>{late ? 'Overdue' : 'Due soon'}</Badge>}
+    </span>
+  );
+}
+
+function Counter({ label, icon, status }: Readonly<{ label: string; icon: IconName; status?: BusStatus }>) {
   const count = useBusCount(status);
   return (
     <div className="flex items-center gap-3 rounded-[22px] bg-surface px-5 py-4">
@@ -154,8 +171,14 @@ function Counter({ label, icon, status }: { label: string; icon: IconName; statu
 }
 
 // Add a bus (bus = null) or edit one. Dates are typed as days; the server stores midnight UTC.
-function BusDialog({ bus, onClose }: { bus: BusRow | null; onClose: () => void }) {
+function BusDialog({ bus, onClose }: Readonly<{ bus: BusRow | null; onClose: () => void }>) {
   const toast = useToast();
+  // A native <dialog> opened with showModal(): focus stays inside, Escape closes it, screen readers announce it
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal(); // React runs this twice in development: open it once
+  }, []);
   const add = useAddBus();
   const update = useUpdateBus();
   const save = bus ? update : add;
@@ -183,7 +206,12 @@ function BusDialog({ bus, onClose }: { bus: BusRow | null; onClose: () => void }
       odometerKm: Number(form.odometerKm),
       nextServiceDue: form.nextServiceDue ? `${form.nextServiceDue}T00:00:00.000Z` : null,
     };
-    const done = { onSuccess: () => (toast(bus ? 'Bus updated' : 'Bus added'), onClose()) };
+    const done = {
+      onSuccess: () => {
+        toast(bus ? 'Bus updated' : 'Bus added');
+        onClose();
+      },
+    };
     if (bus) {
       const changes: BusChanges = { ...values };
       if (form.status !== bus.status && form.status !== 'IN_MAINTENANCE') changes.status = form.status;
@@ -191,13 +219,14 @@ function BusDialog({ bus, onClose }: { bus: BusRow | null; onClose: () => void }
     } else add.mutate({ ...values, plateNumber: form.plateNumber } satisfies NewBus, done);
   };
 
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby="bus-title" className="tp-fade fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={onClose}>
-      <form
-        onSubmit={submit}
-        onClick={(e) => e.stopPropagation()}
-        className="tp-pop dark-pop flex w-full max-w-[520px] flex-col gap-4 rounded-[22px] bg-surface p-6 shadow-[0_24px_60px_rgba(14,23,38,0.25)]"
-      >
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="bus-title"
+      onClose={onClose}
+      className="tp-pop dark-pop m-auto w-full max-w-[520px] rounded-[22px] bg-surface p-0 text-ink shadow-[0_24px_60px_rgba(14,23,38,0.25)] backdrop:bg-ink/40"
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4 p-6">
         <h2 id="bus-title" className="text-[22px] font-extrabold tracking-[-0.4px] text-ink">
           {bus ? `Edit ${bus.plateNumber}` : 'Add a bus'}
         </h2>
@@ -234,7 +263,6 @@ function BusDialog({ bus, onClose }: { bus: BusRow | null; onClose: () => void }
           </Button>
         </div>
       </form>
-    </div>,
-    document.body,
+    </dialog>
   );
 }

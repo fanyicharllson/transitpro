@@ -35,7 +35,7 @@ const STATUS_LABEL: Record<DriverTrip['status'], string> = {
 // Breakdown: confirm first, then POST /fleet/breakdowns for the driver's trip (with the GPS position when
 // the phone has it). The bus goes into maintenance at once and the fleet manager sees it.
 // Without a trip today there is nothing to attach the report to: the driver calls the branch.
-export function BreakdownButton({ large, tripId }: { large?: boolean; tripId?: string }) {
+export function BreakdownButton({ large, tripId }: Readonly<{ large?: boolean; tripId?: string }>) {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<{ title: string; message: string } | null>(null);
   const report = useReportBreakdown();
