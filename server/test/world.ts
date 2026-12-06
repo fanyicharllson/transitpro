@@ -87,6 +87,7 @@ export function as(email: string | null) {
     get: (path: string) => call('get', path),
     post: (path: string, body?: object) => call('post', path, body),
     put: (path: string, body?: object) => call('put', path, body),
+    patch: (path: string, body?: object) => call('patch', path, body),
   };
 }
 
