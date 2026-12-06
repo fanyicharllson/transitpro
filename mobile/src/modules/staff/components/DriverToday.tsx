@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import type { Me } from '@contracts/api-types';
 import type { DriverTrip } from '../staff.types';
-import { pickTodayTrip, useDriverTrips, useSetTripStatus } from '../staff.queries';
+import { pickTodayTrip, useDriverTrips, useReportBreakdown, useSetTripStatus } from '../staff.queries';
 import { askLocationPermission, useLiveLocation } from '../staff.live';
 import { ConfirmDialog } from './ConfirmDialog';
 import { StaffColors, StaffSpace, monoFont } from '../staff.theme';
@@ -32,19 +32,42 @@ const STATUS_LABEL: Record<DriverTrip['status'], string> = {
   CANCELLED: 'Cancelled',
 };
 
-// Breakdown: confirm first. Reporting arrives with the Fleet module (not built yet).
-export function BreakdownButton({ large }: { large?: boolean }) {
+// Breakdown: confirm first, then POST /fleet/breakdowns for the driver's trip (with the GPS position when
+// the phone has it). The bus goes into maintenance at once and the fleet manager sees it.
+// Without a trip today there is nothing to attach the report to: the driver calls the branch.
+export function BreakdownButton({ large, tripId }: { large?: boolean; tripId?: string }) {
   const [asking, setAsking] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ title: string; message: string } | null>(null);
+  const report = useReportBreakdown();
+  const confirm = () => {
+    setAsking(false);
+    if (!tripId) {
+      setNote({ title: 'No trip today', message: 'A breakdown is reported for your trip. Call your branch manager.' });
+      return;
+    }
+    report.mutate(
+      { tripId, description: 'The bus cannot continue (reported by the driver)' },
+      {
+        onSuccess: () =>
+          setNote({ title: 'Breakdown reported', message: 'The bus is now in maintenance. Your fleet manager can see it and where you stopped.' }),
+        onError: (e) => setNote({ title: 'Not reported', message: `${e.message.replace(/\.?$/, '.')} Call your branch manager.` }),
+      },
+    );
+  };
   return (
     <>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Report a breakdown"
+        disabled={report.isPending}
         onPress={() => setAsking(true)}
         style={({ pressed }) => [styles.breakdown, large && styles.breakdownLarge, pressed && styles.pressed]}
       >
-        <StaffIcon name="alert" size={16} color={StaffColors.danger} />
+        {report.isPending ? (
+          <ActivityIndicator size="small" color={StaffColors.danger} />
+        ) : (
+          <StaffIcon name="alert" size={16} color={StaffColors.danger} />
+        )}
         <Text style={styles.breakdownText}>Breakdown</Text>
       </Pressable>
       <ConfirmDialog
@@ -53,16 +76,13 @@ export function BreakdownButton({ large }: { large?: boolean }) {
         message="Your branch manager will be warned that the bus cannot continue."
         confirmLabel="Report"
         danger
-        onConfirm={() => {
-          setAsking(false);
-          setNote('Breakdown reports arrive with the Fleet module. Call your branch manager for now.');
-        }}
+        onConfirm={confirm}
         onCancel={() => setAsking(false)}
       />
       <ConfirmDialog
         visible={!!note}
-        title="Not connected yet"
-        message={note ?? ''}
+        title={note?.title ?? ''}
+        message={note?.message ?? ''}
         confirmLabel="OK"
         onConfirm={() => setNote(null)}
         onCancel={() => setNote(null)}
@@ -82,7 +102,7 @@ export function DriverToday({ me }: { me: Me }) {
       title={`${greeting()}, ${firstName(me.fullName)}`}
       avatarTone="primary"
       right={
-        <BreakdownButton />
+        <BreakdownButton tripId={trip?.id} />
       }
     />
   );

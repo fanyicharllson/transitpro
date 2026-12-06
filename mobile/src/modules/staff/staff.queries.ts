@@ -1,9 +1,10 @@
-// TanStack Query hooks for the staff app.
-// Each hook returns mock data when EXPO_PUBLIC_STAFF_MOCKS=1 and calls api() otherwise.
-// When an endpoint ships, only its query function changes; the screens stay the same.
+// TanStack Query hooks for the staff app. Every hook calls the real server through api().
+// Booking endpoints (driver trips, boarding) are not built yet: until they are, the screens show
+// "not on the server yet" instead of fake data.
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Location from 'expo-location';
 import { api, ApiError } from '@/lib/api';
-import type { ParcelDetail, ParcelListItem } from '@contracts/api-types';
+import type { MaintenanceRecord, ParcelDetail, ParcelListItem } from '@contracts/api-types';
 import type {
   BoardingCheck,
   BoardingResult,
@@ -13,19 +14,6 @@ import type {
   StopDetail,
 } from './staff.types';
 import { isSameDay } from './staff.format';
-import {
-  USE_MOCKS,
-  mockCourierDay,
-  mockCourierParcels,
-  mockDelay,
-  mockDriverTrips,
-  mockBoard,
-  mockCheckTicket,
-  mockLoadParcel,
-  mockParcelForScan,
-  mockSetTripStatus,
-  mockStopDetail,
-} from './staff.mock';
 
 export const staffKeys = {
   driverTrips: ['staff', 'trips', 'driver'] as const,
@@ -36,28 +24,35 @@ export const staffKeys = {
   courierDay: ['staff', 'courier', 'day'] as const,
 };
 
+// A Booking endpoint that does not exist yet answers 501 (stub) or 404 "No route": show one clear sentence
+// instead of a technical message. Every other error passes through unchanged.
+export async function bookingApi<T>(path: string, options?: Parameters<typeof api>[1]): Promise<T> {
+  try {
+    return await api<T>(path, options);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 501 || (e.status === 404 && e.message.startsWith('No route'))))
+      throw new ApiError(501, 'NOT_READY', 'Your trips are not on the server yet. Ask your branch manager for today\'s trip.');
+    throw e;
+  }
+}
+
 // ── Driver ────────────────────────────────────────────────────────────────────
 
-// GET /booking/trips/driver → DriverTrip[] (not built yet: Joy)
+// GET /booking/trips/driver → DriverTrip[] (Booking, not built yet)
 export function useDriverTrips() {
   return useQuery<DriverTrip[], ApiError>({
     queryKey: staffKeys.driverTrips,
-    queryFn: () =>
-      USE_MOCKS ? mockDelay(mockDriverTrips()) : api<DriverTrip[]>('/booking/trips/driver'),
+    queryFn: () => bookingApi<DriverTrip[]>('/booking/trips/driver'),
+    retry: (count, e) => e.status !== 501 && count < 2,
   });
 }
 
-// PATCH /booking/trips/:id/status { status } (not built yet: Joy)
+// PATCH /booking/trips/:id/status { status } (Booking, not built yet)
 export function useSetTripStatus() {
   const qc = useQueryClient();
   return useMutation<DriverTrip, ApiError, { tripId: string; status: DriverTrip['status'] }>({
     mutationFn: ({ tripId, status }) =>
-      USE_MOCKS
-        ? mockDelay(mockSetTripStatus(tripId, status))
-        : api<DriverTrip>(`/booking/trips/${encodeURIComponent(tripId)}/status`, {
-            method: 'PATCH',
-            body: { status },
-          }),
+      bookingApi<DriverTrip>(`/booking/trips/${encodeURIComponent(tripId)}/status`, { method: 'PATCH', body: { status } }),
     onSuccess: (trip) => {
       qc.invalidateQueries({ queryKey: staffKeys.driverTrips });
       qc.invalidateQueries({ queryKey: staffKeys.trip(trip.id) });
@@ -65,12 +60,37 @@ export function useSetTripStatus() {
   });
 }
 
-// POST /fleet/trips/:tripId/location { lat, lng } (not built yet: Sweet)
+// POST /fleet/trips/:tripId/location { lat, lng } (Fleet, works today)
 export async function sendTripLocation(tripId: string, lat: number, lng: number): Promise<void> {
-  if (USE_MOCKS) return;
   await api<unknown>(`/fleet/trips/${encodeURIComponent(tripId)}/location`, {
     method: 'POST',
     body: { lat, lng },
+  });
+}
+
+// Where the bus is now, if the phone can tell quickly. A breakdown is still reported without it.
+async function currentPosition(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const pos = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+    return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  } catch {
+    return null;
+  }
+}
+
+// POST /fleet/breakdowns { tripId, description, lat?, lng? } → MaintenanceRecord (Fleet, works today).
+// The bus goes into maintenance at once: the fleet manager sees it, its next trips stop selling.
+export function useReportBreakdown() {
+  const qc = useQueryClient();
+  return useMutation<MaintenanceRecord, ApiError, { tripId: string; description: string }>({
+    mutationFn: async ({ tripId, description }) =>
+      api<MaintenanceRecord>('/fleet/breakdowns', { method: 'POST', body: { tripId, description, ...(await currentPosition()) } }),
+    onSuccess: (_r, { tripId }) => {
+      qc.invalidateQueries({ queryKey: staffKeys.driverTrips });
+      qc.invalidateQueries({ queryKey: staffKeys.trip(tripId) });
+    },
   });
 }
 
@@ -80,14 +100,13 @@ export async function sendTripLocation(tripId: string, lat: number, lng: number)
 export function useMyParcels() {
   return useQuery<ParcelListItem[], ApiError>({
     queryKey: staffKeys.myParcels,
-    queryFn: () => (USE_MOCKS ? mockDelay(mockCourierParcels) : api<ParcelListItem[]>('/parcels/mine')),
+    queryFn: () => api<ParcelListItem[]>('/parcels/mine'),
   });
 }
 
 // GET /parcels/:code → ParcelDetail (works today). Courier · Today shows each stop's area,
 // the next stop's full address and seal, which ParcelListItem does not have.
 async function fetchStopDetail(code: string): Promise<StopDetail> {
-  if (USE_MOCKS) return mockDelay(mockStopDetail[code] ?? { deliveryAddress: null, sealNumber: '–' });
   const d = await api<ParcelDetail>(`/parcels/${encodeURIComponent(code)}`);
   return { deliveryAddress: d.deliveryAddress, sealNumber: d.security.sealNumber };
 }
@@ -102,12 +121,11 @@ export function useStopDetails(codes: string[]) {
 }
 
 // Courier · Today stat tiles (Delivered, Refused, Cash to remit). No endpoint yet:
-// mocks show the design values, the real app shows "–" until the Lead / Finance add one.
+// the tiles show "–" until the Lead / Finance add one.
 export function useCourierDay() {
   return useQuery<CourierDay, ApiError>({
     queryKey: staffKeys.courierDay,
-    queryFn: () =>
-      USE_MOCKS ? mockDelay(mockCourierDay) : Promise.resolve({ delivered: null, refused: null, cashToRemit: null }),
+    queryFn: () => Promise.resolve({ delivered: null, refused: null, cashToRemit: null }),
   });
 }
 
@@ -118,17 +136,13 @@ export function pickTodayTrip(trips: DriverTrip[]): DriverTrip | undefined {
     .sort((a, b) => a.departureAt.localeCompare(b.departureAt))[0];
 }
 
-// ── Boarding (not built yet on the server: Joy) ───────────────────────────────
+// ── Boarding (Booking, not built yet) ─────────────────────────────────────────
 
 // GET /booking/tickets/:code/check?tripId= → BoardingCheck
 export function useCheckTicket() {
   return useMutation<BoardingCheck, ApiError, { code: string; tripId: string }>({
     mutationFn: ({ code, tripId }) =>
-      USE_MOCKS
-        ? mockDelay(mockCheckTicket(code, tripId))
-        : api<BoardingCheck>(
-            `/booking/tickets/${encodeURIComponent(code)}/check?tripId=${encodeURIComponent(tripId)}`,
-          ),
+      bookingApi<BoardingCheck>(`/booking/tickets/${encodeURIComponent(code)}/check?tripId=${encodeURIComponent(tripId)}`),
   });
 }
 
@@ -137,12 +151,7 @@ export function useBoardTicket() {
   const qc = useQueryClient();
   return useMutation<BoardingResult, ApiError, { code: string; tripId: string }>({
     mutationFn: ({ code, tripId }) =>
-      USE_MOCKS
-        ? mockDelay(mockBoard(code, tripId))
-        : api<BoardingResult>(`/booking/tickets/${encodeURIComponent(code)}/board`, {
-            method: 'POST',
-            body: { tripId },
-          }),
+      bookingApi<BoardingResult>(`/booking/tickets/${encodeURIComponent(code)}/board`, { method: 'POST', body: { tripId } }),
     // Today, the scan sheet and the passenger list read the same counters.
     onSuccess: (_r, { tripId }) => {
       qc.invalidateQueries({ queryKey: staffKeys.driverTrips });
@@ -172,11 +181,6 @@ function toScanView(d: ParcelDetail): ParcelScanView {
 export function useLookupParcel() {
   return useMutation<ParcelScanView | null, ApiError, { code: string }>({
     mutationFn: async ({ code }) => {
-      if (USE_MOCKS) {
-        const p = mockParcelForScan(code);
-        if (!p) throw new ApiError(404, 'NOT_FOUND', 'Unknown parcel code');
-        return mockDelay(p);
-      }
       try {
         return toScanView(await api<ParcelDetail>(`/parcels/${encodeURIComponent(code)}`));
       } catch (e) {
@@ -192,14 +196,12 @@ export function useLoadParcel() {
   const qc = useQueryClient();
   return useMutation<ParcelScanView, ApiError, { code: string; tripId: string }>({
     mutationFn: async ({ code, tripId }) =>
-      USE_MOCKS
-        ? mockDelay(mockLoadParcel(code, tripId))
-        : toScanView(
-            await api<ParcelDetail>(`/parcels/${encodeURIComponent(code)}/scan`, {
-              method: 'POST',
-              body: { type: 'LOADED', tripId },
-            }),
-          ),
+      toScanView(
+        await api<ParcelDetail>(`/parcels/${encodeURIComponent(code)}/scan`, {
+          method: 'POST',
+          body: { type: 'LOADED', tripId },
+        }),
+      ),
     onSuccess: (_r, { tripId }) => {
       qc.invalidateQueries({ queryKey: staffKeys.driverTrips });
       qc.invalidateQueries({ queryKey: staffKeys.trip(tripId) });
