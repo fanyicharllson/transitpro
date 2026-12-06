@@ -208,7 +208,7 @@ function Road({ trip }: { trip: DriverTrip }) {
 
         {error && <Text style={styles.error}>{error}</Text>}
         <View style={styles.buttons}>
-          <BreakdownButton large />
+          <BreakdownButton large tripId={trip.id} />
           {sharingThis ? (
             <Pressable
               accessibilityRole="button"

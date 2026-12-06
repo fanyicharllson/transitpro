@@ -41,4 +41,5 @@ export const keys = {
   invite: (token: string) => ['invite', token] as const,
   payoutAgencies: ['admin', 'payouts', 'agencies'] as const,
   payoutHistory: (filters: object) => ['admin', 'payouts', 'history', filters] as const,
+  buses: (filters?: object) => (filters ? (['fleet', 'buses', filters] as const) : (['fleet', 'buses'] as const)),
 };
