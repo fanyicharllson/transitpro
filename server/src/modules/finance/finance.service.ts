@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { badRequest, notImplemented } from '../../lib/http-error';
+import { badRequest } from '../../lib/http-error';
 import * as payouts from '../payouts/payouts.service';
 
 // Owner: Sweet (Finance & Reporting).
@@ -57,10 +57,28 @@ export async function refundEscrowForParcel(tx: Tx, parcelId: string) {
   return tx.escrow.update({ where: { id: escrow.id }, data: { status: 'REFUNDED' } });
 }
 
-// Called by Fleet (fuel, repairs) and HR (salaries)
+// Called by Fleet (fuel, repairs) and HR (salaries), inside the caller's transaction: if the expense cannot be
+// saved, the fuel fill or the repair is not saved either. The bus and the branch must belong to the same agency.
 export async function recordExpense(
-  _tx: Tx,
-  _input: { agencyId: string; category: 'FUEL' | 'MAINTENANCE' | 'SALARY' | 'OTHER'; amount: number; description: string; recordedById: string; busId?: string; branchId?: string },
-): Promise<unknown> {
-  throw notImplemented('Record an expense');
+  tx: Tx,
+  input: { agencyId: string; category: 'FUEL' | 'MAINTENANCE' | 'SALARY' | 'OTHER'; amount: number; description: string; recordedById: string; busId?: string; branchId?: string },
+) {
+  if (!Number.isInteger(input.amount) || input.amount <= 0) throw badRequest('An expense is a whole amount of FCFA above 0');
+  const [bus, branch] = await Promise.all([
+    input.busId ? tx.bus.findFirst({ where: { id: input.busId, agencyId: input.agencyId }, select: { id: true } }) : null,
+    input.branchId ? tx.branch.findFirst({ where: { id: input.branchId, agencyId: input.agencyId }, select: { id: true } }) : null,
+  ]);
+  if (input.busId && !bus) throw badRequest('This bus is not in your agency');
+  if (input.branchId && !branch) throw badRequest('This branch is not in your agency');
+  return tx.expense.create({
+    data: {
+      agencyId: input.agencyId,
+      category: input.category,
+      amount: input.amount,
+      description: input.description.slice(0, 300),
+      recordedById: input.recordedById,
+      busId: input.busId,
+      branchId: input.branchId,
+    },
+  });
 }
