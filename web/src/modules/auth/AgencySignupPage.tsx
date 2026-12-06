@@ -53,7 +53,7 @@ export function AgencySignupPage() {
       },
       owner,
     };
-    register.mutate(body, { onSuccess: () => navigate('/pending', { replace: true }) });
+    register.mutate(body, { onSuccess: () => navigate('/', { replace: true }) });
   }
 
   return (

@@ -6,6 +6,7 @@ import { badRequest, notFound } from '../../lib/http-error';
 import { balanceOf } from '../payouts/payouts.service';
 import { toView as documentView } from './agencies.documents';
 import { reactivatedEmail, suspendedEmail } from './agencies.emails';
+import { cancelOpen } from '../hr/hr.service';
 
 // Owner: Lead (Fanyi Charllson). TransitPro team screens: All agencies, agency detail, Payments.
 
@@ -78,6 +79,7 @@ export async function suspend(id: string, reason: string) {
   if (!a) throw notFound('Agency');
   if (a.status !== 'APPROVED') throw badRequest('Only a verified agency can be suspended');
   const updated = await prisma.agency.update({ where: { id }, data: { status: 'SUSPENDED', suspensionReason: reason }, select: { id: true, name: true, slug: true, status: true } });
+  await cancelOpen(id); // nobody new joins a suspended agency
   queueEmail(suspendedEmail(a, reason));
   return updated;
 }

@@ -6,6 +6,7 @@ import { badRequest, conflict, notFound } from '../../lib/http-error';
 import { hashPassword, publicUser } from '../auth/auth.service';
 import type { CreateAgencyInput, RegisterAgencyInput } from './agencies.schemas';
 import { agenciesToPay } from '../payouts/payouts.service';
+import { sendWaiting } from '../hr/hr.service';
 import { env } from '../../config/env';
 
 // Owner: Lead (Fanyi Charllson). SaaS layer: agency sign-up and verification.
@@ -144,6 +145,8 @@ export async function approve(id: string) {
     prisma.agencyDocument.updateMany({ where: { agencyId: id }, data: { verified: true } }),
   ]);
   queueEmail(verifiedEmail(agency));
+  // The team the owner prepared during the review gets its invites now
+  await sendWaiting(id);
   return updated;
 }
 

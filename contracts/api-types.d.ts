@@ -228,13 +228,11 @@ export interface CreateInviteInput {
   branchId?: string;
 }
 
-// POST /hr/invites
-export interface InviteCreated {
-  inviteId: string;
-  expiresAt: string;
-}
+// POST /hr/invites → PendingInviteRow
 
-// GET /hr/invites (not accepted, not cancelled)   Screen: Web · Staff "Waiting for the person"
+// GET /hr/invites (not accepted, not cancelled)   Screen: Web · Staff "Invited"
+//   WAITING_APPROVAL: the agency is not verified yet, the email goes out on approval
+//   SENT: link emailed, valid until expiresAt · EXPIRED: send it again (POST /hr/invites/:id/resend)
 export interface PendingInviteRow {
   id: string;
   fullName: string;
@@ -244,8 +242,10 @@ export interface PendingInviteRow {
   branchName: string | null;
   invitedBy: string;
   createdAt: string;
-  expiresAt: string;
+  sentAt: string | null;
+  expiresAt: string | null;
   expired: boolean;
+  status: 'WAITING_APPROVAL' | 'SENT' | 'EXPIRED';
 }
 
 // GET /hr/invites/:token                          Screen: Staff · Invite, set password

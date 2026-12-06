@@ -16,6 +16,8 @@ import { AdminPayoutsPage } from '../modules/agencies/AdminPayoutsPage';
 import { AdminRevenuePage } from '../modules/agencies/AdminRevenuePage';
 import { AdminAddAgencyPage } from '../modules/agencies/AdminAddAgencyPage';
 import { ActivityPage } from '../modules/audit/ActivityPage';
+import { StaffPage } from '../modules/hr/StaffPage';
+import { InvitePage } from '../modules/hr/InvitePage';
 import { SetupHomePage } from '../modules/agencies/SetupHomePage';
 import { BranchesPage } from '../modules/agencies/BranchesPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
@@ -30,6 +32,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
       <Route path="/forgot-password" element={<PublicOnly><ForgotPasswordPage /></PublicOnly>} />
+      <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="/register-agency" element={<PublicOnly><AgencySignupPage /></PublicOnly>} />
 
       <Route path="/pending" element={<RequireUser area="pending">{(me) => <PendingPage me={me} />}</RequireUser>} />
@@ -63,7 +66,7 @@ export function AppRoutes() {
         <Route path="schedule" element={<ComingSoonPage by="Joy (Booking)" title="Schedule" icon="cal" text="The week's departures per route, drivers and buses assigned to each trip." />} />
         <Route path="live" element={<ComingSoonPage by="Fidel (staff app GPS) + Lead" title="Live tracking" icon="pin" text="Buses and couriers on a map, from the staff app's GPS." />} />
         <Route path="fleet" element={<ComingSoonPage by="Sweet (Fleet)" title="Fleet" icon="bus" text="Buses, maintenance and fuel. A bus in maintenance stops seat sales. Server: Sweet (Fleet)." />} />
-        <Route path="staff" element={<ComingSoonPage by="Joy (HR)" title="Staff" icon="users" text="Staff list, invitations and driver licences. Server: Joy (HR)." />} />
+        <Route path="staff" element={<RequireUser area="agency">{(me) => <StaffPage me={me} />}</RequireUser>} />
         <Route path="finance" element={<ComingSoonPage by="Sweet (Finance)" title="Finance" icon="wallet" text="Payments, what TransitPro owes your agency, payouts, expenses and the daily cash. Server: Sweet (Finance)." />} />
         <Route path="messages" element={<ComingSoonPage by="to assign" title="Messages" icon="chat" text="Messages between branches, drivers and customers." />} />
         <Route path="reports" element={<ComingSoonPage by="Sweet (Finance)" title="Reports" icon="chart" text="Daily and monthly reports: tickets, parcels, fuel and cash per branch." />} />

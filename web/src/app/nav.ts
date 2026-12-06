@@ -34,8 +34,9 @@ export const AGENCY_NAV: NavItem[] = [
 export const SETUP_NAV: NavItem[] = [
   { label: 'Getting started', to: '/', icon: 'dash' },
   { label: 'Branches', to: '/branches', icon: 'building' },
+  { label: 'Staff', to: '/staff', icon: 'users' },
 ];
-export const SETUP_PATHS = ['/', '/branches', '/settings', '/support'];
+export const SETUP_PATHS = ['/', '/branches', '/staff', '/settings', '/support'];
 
 // The TransitPro team's own menu (PLATFORM_ADMIN)
 export const ADMIN_NAV: NavItem[] = [

@@ -284,6 +284,7 @@ model Branch {
   parcelEvents    ParcelEvent[]
   expenses        Expense[]
   cashRemittances CashRemittance[]
+  invites         StaffInvite[]
 }
 
 // ──────────────── Module 1: Booking & Ticketing ────────────────
@@ -554,9 +555,12 @@ model StaffInvite {
   fullName    String
   role        Role
   branchId    String?
-  // Only a hash of the invite token is stored
-  tokenHash   String    @unique
-  expiresAt   DateTime
+  branch      Branch?   @relation(fields: [branchId], references: [id])
+  // Only a hash of the invite token is stored. Made when the email is SENT: while the agency waits for
+  // verification the invite is saved with no token and no email (sentAt null), and goes out on approval.
+  tokenHash   String?   @unique
+  sentAt      DateTime?
+  expiresAt   DateTime?
   acceptedAt  DateTime?
   cancelledAt DateTime?
   invitedById String

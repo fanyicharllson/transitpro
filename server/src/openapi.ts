@@ -83,6 +83,13 @@ const SUMMARY: Record<string, string> = {
   'GET /payouts/admin/revenue': "TransitPro's revenue",
   'POST /payouts/admin/withdraw': "Withdraw TransitPro's money (master admin)",
   'GET /audit/mine': 'Audit log of my agency',
+  'GET /hr/invites/{token}': 'Open an invitation (public, from the email link)',
+  'POST /hr/invites/{token}/accept': 'Accept an invitation: choose a password, the account is created',
+  'GET /hr/invites': 'Invitations waiting (sent on approval, sent, expired)',
+  'POST /hr/invites': 'Invite a staff member (sent at once, or when the agency is verified)',
+  'POST /hr/invites/{id}/resend': 'Send a new link',
+  'POST /hr/invites/{id}/cancel': 'Cancel an invitation',
+  'GET /hr/employees': 'Staff of the agency',
   'GET /audit/admin': 'Audit log of the platform',
 };
 
