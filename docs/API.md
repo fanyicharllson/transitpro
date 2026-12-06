@@ -122,19 +122,23 @@ Web dashboard after login: if `me.agency.status` is `PENDING`, show the "waiting
 | GET/POST | `/booking/trips` | BRANCH_MANAGER | List / schedule trips. **Rejects** a bus not ACTIVE or a driver with an expired licence | Web · Trips, Dashboard departures | 🧱 |
 | PATCH | `/booking/trips/:id/status` | BRANCH_MANAGER, DRIVER | BOARDING → DEPARTED → ARRIVED | Driver Today "Start trip" | 🧱 |
 
-## 2. Fleet & Maintenance · Sweet
+## 2. Fleet & Maintenance · Ngwese Fidel
 
 | Method | Path | Who | Purpose | Screen | Status |
 |---|---|---|---|---|---|
-| GET/POST | `/fleet/buses` | FLEET_MANAGER | Buses with status, next service | Web · Fleet | 🧱 |
-| PATCH | `/fleet/buses/:id` | FLEET_MANAGER | Update bus | Web · Fleet | 🧱 |
-| GET | `/fleet/buses/:id/maintenance` | FLEET_MANAGER | History | Web · Fleet | 🧱 |
-| POST | `/fleet/maintenance` | FLEET_MANAGER | Open record → bus IN_MAINTENANCE → its future trips stop selling; cost → Finance expense | Dashboard "Bus needing attention" | 🧱 |
-| POST | `/fleet/maintenance/:id/complete` | FLEET_MANAGER | Bus back to ACTIVE | Web · Fleet | 🧱 |
-| POST | `/fleet/fuel` | FLEET_MANAGER, DRIVER | Fuel fill → Finance expense | Driver Today | 🧱 |
-| POST | `/fleet/breakdowns` | DRIVER | Report breakdown on the road | Driver Today "Breakdown" | 🧱 |
-| POST | `/fleet/trips/:tripId/location` | DRIVER | `lat, lng` every 30 s on a trip | Driver "Start trip · share location" | 🧱 |
-| GET | `/fleet/live` | BRANCH_MANAGER, FLEET_MANAGER | Buses on the road + couriers out | Web · Live tracking, Dashboard map | 🧱 |
+| GET | `/fleet/buses?status=&q=&page=&limit=` | FLEET_MANAGER, BRANCH_MANAGER | `Paginated<BusRow>`: next service first. `q` = part of the plate | Web · Fleet, Dashboard "Bus needing attention" | ✅ |
+| POST | `/fleet/buses` | FLEET_MANAGER | `{ plateNumber, model, capacity, busClass?, odometerKm?, nextServiceDue? }` → `BusRow`. Plate unique in the whole system (409) | Web · Fleet | ✅ |
+| PATCH | `/fleet/buses/:id` | FLEET_MANAGER | Any of `{ model, capacity, busClass, status: ACTIVE \| OUT_OF_SERVICE, odometerKm, nextServiceDue }` → `BusRow`. Odometer never goes down (400). Out of service refused while trips are waiting (409). IN_MAINTENANCE only through maintenance | Web · Fleet | ✅ |
+| GET | `/fleet/buses/:id/maintenance` | FLEET_MANAGER | `MaintenanceRecord[]`, newest first | Web · Fleet | ✅ |
+| POST | `/fleet/maintenance` | FLEET_MANAGER | `{ busId, type: SCHEDULED_SERVICE \| REPAIR \| INSPECTION, description, cost? }` → `MaintenanceRecord`. Bus IN_MAINTENANCE → its future trips stop selling (`tripsBlocked`); cost → Finance expense. One open record per bus (409) | Dashboard "Bus needing attention" | ✅ |
+| POST | `/fleet/maintenance/:id/complete` | FLEET_MANAGER | `{ odometerKm?, nextServiceDue? }` → `MaintenanceRecord`. Bus back to ACTIVE | Web · Fleet | ✅ |
+| POST | `/fleet/fuel` | FLEET_MANAGER, DRIVER | `{ busId, liters, cost, odometerKm }` → `FuelLogRow`. Cost → Finance expense. A driver only for the bus of their trip | Driver Today | ✅ |
+| POST | `/fleet/breakdowns` | DRIVER | `{ tripId, description, lat?, lng? }` → `MaintenanceRecord` (BREAKDOWN). Own trip only; bus IN_MAINTENANCE at once | Driver Today "Breakdown" | ✅ |
+| POST | `/fleet/trips/:tripId/location` | DRIVER | `{ lat, lng }` every 30 s → `LocationSaved`. Own trip, BOARDING or DEPARTED only (409) | Driver "Start trip · share location" | ✅ |
+| GET | `/fleet/live` | BRANCH_MANAGER, FLEET_MANAGER | `LiveMap`: buses BOARDING / DEPARTED with their last position, couriers out for delivery | Web · Live tracking, Dashboard map | ✅ |
+
+Costs (maintenance, fuel) are recorded with `finance.recordExpense(tx, ...)` in the same transaction: until Finance builds it, a maintenance with a cost and a fuel fill answer 501.
+**Booking:** do not sell seats or schedule trips on a bus whose `status` is not `ACTIVE`.
 
 ## 3. Parcel & Courier · Lead (answers the lecturer's questions)
 

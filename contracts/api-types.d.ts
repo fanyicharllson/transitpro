@@ -295,6 +295,54 @@ export interface MaintenanceRecord {
   tripsBlocked: number; // future trips of this bus taken off sale
 }
 
+// POST /fleet/fuel                                Screen: Staff · Driver Today, Web · Fleet
+export interface FuelLogRow {
+  id: string;
+  busId: string;
+  busPlate: string;
+  liters: number;
+  cost: number; // FCFA, recorded in Finance as a FUEL expense
+  odometerKm: number;
+  filledAt: string;
+  recordedBy: string; // employee name
+}
+
+// POST /fleet/trips/:tripId/location { lat, lng }   Screen: Staff · Driver "Start trip · share location"
+export interface LocationSaved {
+  tripId: string;
+  lat: number;
+  lng: number;
+  at: string;
+}
+
+// GET /fleet/live                                 Screen: Web · Live tracking, Dashboard map
+export interface LiveMap {
+  buses: LiveBus[];
+  couriers: LiveCourier[];
+}
+export interface LiveBus {
+  tripId: string;
+  busPlate: string;
+  driverName: string | null;
+  from: string; // city
+  to: string;
+  status: 'BOARDING' | 'DEPARTED';
+  departureAt: string;
+  arrivalEta: string;
+  lat: number | null; // null until the driver's phone sends a position
+  lng: number | null;
+  lastLocationAt: string | null;
+  late: boolean; // on the road after the planned arrival time
+}
+export interface LiveCourier {
+  employeeId: string;
+  name: string;
+  parcelsOut: number; // parcels they hold, OUT_FOR_DELIVERY
+  lat: number | null; // last GPS saved with a delivery or refusal (couriers do not stream their position)
+  lng: number | null;
+  lastSeenAt: string | null;
+}
+
 // ─────────────── 5. Finance · Sweet ───────────────
 
 // GET /finance/summary?date=                      Screen: Web · Dashboard KPI cards

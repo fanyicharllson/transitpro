@@ -91,6 +91,16 @@ const SUMMARY: Record<string, string> = {
   'POST /hr/invites/{id}/resend': 'Send a new link',
   'POST /hr/invites/{id}/cancel': 'Cancel an invitation',
   'GET /hr/employees': 'Staff of the agency',
+  'GET /fleet/buses': 'Buses of the agency (next service first)',
+  'POST /fleet/buses': 'Add a bus',
+  'PATCH /fleet/buses/{id}': 'Update a bus (details, next service, active / out of service)',
+  'GET /fleet/buses/{id}/maintenance': 'Maintenance history of a bus',
+  'POST /fleet/maintenance': 'Open a maintenance record (bus in maintenance, its trips stop selling, cost to Finance)',
+  'POST /fleet/maintenance/{id}/complete': 'Complete a maintenance record (bus active again)',
+  'POST /fleet/fuel': 'Record a fuel fill (cost to Finance)',
+  'POST /fleet/breakdowns': 'Driver reports a breakdown on the road',
+  'POST /fleet/trips/{tripId}/location': 'Driver phone sends the bus position (every 30 s)',
+  'GET /fleet/live': 'Buses on the road and couriers out, for the live map',
   'GET /audit/admin': 'Audit log of the platform',
 };
 
