@@ -1,0 +1,52 @@
+# Started by hand: Actions > Live site > Run workflow. Runs on GitHub's servers (they reach Render and Neon from anywhere).
+#   check: is the live site up, does the dashboard reach the API
+#   seed:  check + create the demo accounts on the live database (password: the SEED_PASSWORD secret, never in the repo)
+name: Live site
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [check, seed]
+        default: check
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: API and dashboard answer (the free plan may take a minute to wake up)
+        env:
+          API_URL: ${{ vars.API_URL }}
+          WEB_URL: ${{ vars.WEB_URL }}
+        run: |
+          for i in $(seq 1 12); do curl -fsS --max-time 60 "$API_URL/api/v1/health/ready" && break; sleep 10; done
+          echo
+          curl -fsS --max-time 60 "$WEB_URL/" | grep -o '<title>[^<]*</title>'
+          curl -fsS --max-time 60 "$WEB_URL/api/v1/health" && echo " <- dashboard reaches the API"
+      - uses: actions/checkout@v5
+        if: inputs.action == 'seed'
+      - uses: actions/setup-node@v5
+        if: inputs.action == 'seed'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Demo accounts on the live database
+        if: inputs.action == 'seed'
+        working-directory: server
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.LIVE_DATABASE_URL }}
+          SEED_PASSWORD: ${{ secrets.SEED_PASSWORD }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx prisma generate
+          npx prisma migrate deploy
+          npx tsx prisma/seed.ts
