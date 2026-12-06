@@ -25,10 +25,11 @@ COPY --from=packages --chown=node:node /app/server/node_modules ./node_modules
 COPY --from=packages --chown=node:node /app/server/prisma ./prisma
 COPY --from=build --chown=node:node /app/server/dist ./dist
 COPY --chown=node:node server/package.json ./
+COPY --chown=node:node server/scripts/start.cjs ./scripts/start.cjs
 RUN mkdir -p uploads && chown node:node uploads
 # Never root: a hole in the app does not give the whole container
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 # New migrations are applied first; if one fails, the new version does not start and the old one stays online
-CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/server.js"]
+CMD ["node", "scripts/start.cjs"]

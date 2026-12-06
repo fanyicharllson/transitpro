@@ -33,7 +33,7 @@ Protect `main` on GitHub: Settings > Branches > require the three checks and one
 
 ## 3. First deployment on Render (once)
 
-Write every value in `deploy/production.env` first (Notepad). Git never sends that file. Render takes it all at once: service > Environment > **Add from .env**, paste the Render part.
+Write every value in `deploy/production.env` first (Notepad). Git never sends that file. Render takes it all at once: transitpro-api > Environment > **Secret Files**, file name `production.env`, paste the whole file. The server reads it at start (environment variables set in Render win over it).
 
 1. **Database:** create a **new** PostgreSQL database for the live site. Do not reuse the development one: its demo passwords are written in this public repository.
 2. **Email:** Render (free) blocks SMTP. Create a Brevo account, verify the project's Gmail address as a sender, create an API key.
@@ -43,7 +43,7 @@ Write every value in `deploy/production.env` first (Notepad). Git never sends th
    - If Render gave the API another name than `transitpro-api`, change the address in `render.yaml` (routes).
 4. **GitHub:** Settings > Secrets and variables > Actions:
    - secrets `DEPLOY_HOOK_API` and `DEPLOY_HOOK_WEB` = the deploy hooks (Render > service > Settings > Deploy Hook)
-   - variable `API_URL` = `https://transitpro-api.onrender.com`
+   - variable `API_URL` = the API address Render shows (ours: `https://transitpro-api-yrvl.onrender.com`)
 5. Run the pipeline again (Actions > CI/CD > Run workflow). From now on every merge into `main` deploys by itself.
 6. **Demo accounts**, from your computer, with a password that is not in the repository:
    `SEED_PASSWORD="..." DATABASE_URL="..." npm run db:seed` (in `server/`). Give it to the lecturer with the report.

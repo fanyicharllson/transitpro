@@ -1,5 +1,13 @@
-import 'dotenv/config';
+import { existsSync } from 'fs';
+import { config } from 'dotenv';
 import { z } from 'zod';
+
+// Values come from the host's environment first. Then, if they exist: the secret file of the host
+// (Render > Secret Files > production.env, see docs/DEPLOYMENT.md), then server/.env on a computer.
+// A value already set is never replaced.
+const HOST_SECRET_FILE = '/etc/secrets/production.env';
+if (existsSync(HOST_SECRET_FILE)) config({ path: HOST_SECRET_FILE, quiet: true });
+config({ quiet: true });
 
 // All environment variables are read and checked here, once.
 // Other files import `env` instead of reading process.env directly.
