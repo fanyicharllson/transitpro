@@ -7,12 +7,17 @@ export const STAFF_ROLES = ['BRANCH_MANAGER', 'COUNTER_AGENT', 'DRIVER', 'COURIE
 export const createInviteSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   email: emailSchema,
-  phone: phoneSchema,
+  phone: phoneSchema.optional(),
   role: z.enum(STAFF_ROLES),
   branchId: z.string().min(1).max(40).optional(),
 });
 
-export const acceptInviteSchema = z.object({ password: passwordSchema });
+// From a file (CSV, Excel, PDF read in the browser): each row is checked on its own, the bad ones are reported
+export const BULK_MAX = 200;
+export const bulkInviteSchema = z.object({ invites: z.array(z.record(z.unknown())).min(1).max(BULK_MAX) });
+
+// The person may correct the name the agency typed (a bulk list often has emails only)
+export const acceptInviteSchema = z.object({ password: passwordSchema, fullName: z.string().trim().min(2).max(100).optional() });
 
 export const tokenParams = z.object({ token: z.string().regex(/^[a-f0-9]{48}$/, 'This invite link is not valid') });
 export const idParams = z.object({ id: z.string().min(1).max(40) });

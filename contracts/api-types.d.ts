@@ -237,7 +237,7 @@ export interface PendingInviteRow {
   id: string;
   fullName: string;
   email: string;
-  phone: string;
+  phone: string | null;
   role: Role;
   branchName: string | null;
   invitedBy: string;
@@ -246,6 +246,12 @@ export interface PendingInviteRow {
   expiresAt: string | null;
   expired: boolean;
   status: 'WAITING_APPROVAL' | 'SENT' | 'EXPIRED';
+}
+
+// POST /hr/invites/bulk { invites: [{ fullName, email, phone?, role, branchId? }] } (max 200)
+export interface BulkInviteResult {
+  created: PendingInviteRow[];
+  skipped: { row: number; email: string; reason: string }[];
 }
 
 // GET /hr/invites/:token                          Screen: Staff · Invite, set password

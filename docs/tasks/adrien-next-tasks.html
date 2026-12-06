@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TransitPro · Next tasks · Adrien Tello</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 10.2pt; line-height: 1.5; color: #1f2937; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5px solid #0e1726; padding-bottom: 10px; margin-bottom: 18px; }
+  .brand { font-weight: 800; font-size: 13pt; color: #0e1726; letter-spacing: -0.2px; }
+  .brand span { color: #1e4fd8; }
+  .meta { text-align: right; font-size: 8.8pt; color: #6b7280; line-height: 1.45; }
+  h1 { font-size: 19pt; margin: 0 0 4px; color: #0e1726; letter-spacing: -0.3px; }
+  .lead { font-size: 10.5pt; color: #4b5563; margin: 0 0 18px; }
+  h2 { font-size: 12pt; color: #0e1726; margin: 22px 0 8px; }
+  h2 .n { color: #1e4fd8; margin-right: 6px; }
+  p { margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.2pt; }
+  th { text-align: left; font-weight: 700; color: #0e1726; border-bottom: 1.5px solid #0e1726; padding: 6px 7px; background: #f4f5f7; }
+  td { border-bottom: 1px solid #e5e7eb; padding: 6px 7px; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  td.num { color: #6b7280; width: 22px; }
+  td.screen { font-weight: 600; color: #0e1726; width: 26%; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 8.6pt; background: #f4f5f7; padding: 0 3px; border-radius: 3px; color: #0e1726; }
+  ul { margin: 4px 0 10px; padding-left: 18px; }
+  li { margin-bottom: 4px; }
+  .box { border: 1px solid #d1d5db; border-radius: 6px; padding: 10px 12px; margin: 8px 0 12px; }
+  .box b { color: #0e1726; }
+  .group { font-size: 8.6pt; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #6b7280; padding: 10px 7px 4px; border-bottom: none; background: none; }
+  footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 8.6pt; color: #6b7280; display: flex; justify-content: space-between; }
+  .keep { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">Transit<span>Pro</span></div>
+  <div class="meta">Large System Environment · ICT University<br>From Fanyi Charllson (Project Lead) · 10 November 2026</div>
+</header>
+
+<h1>Next tasks · Adrien Tello</h1>
+<p class="lead">Great work on the customer app, bro. The screens you built follow the design well. Next step: the screens that are still missing, so the customer app covers every case before we connect it to the server.</p>
+
+<h2><span class="n">1</span>Where we are</h2>
+<ul>
+  <li><b>Server:</b> all of Auth works (email + password, Google, forgot / reset / change password, sessions) and the whole Parcels module works. Booking and payments come next.</li>
+  <li><b>Design canvas:</b> it has 11 customer screens. The app needs more: password recovery, the payment states, cancelling, rating, the profile and the error states were never designed.</li>
+  <li><b>Your task:</b> design these missing screens <b>in the same style as the canvas</b> and build them in the app with mock data. You can design directly in code: you already know the style.</li>
+</ul>
+
+<h2><span class="n">2</span>The missing customer screens</h2>
+<p>Some of them may already exist in your code (the Trips, Parcels and Profile tabs): check them against the states listed here and add what is missing.</p>
+
+<table>
+  <thead><tr><th></th><th>Screen</th><th>What it shows and the states to cover</th><th>Server</th></tr></thead>
+  <tbody>
+    <tr><td class="group" colspan="4">Account</td></tr>
+    <tr><td class="num">1</td><td class="screen">Forgot password</td><td>Email field → "If this email has an account, we sent you a code. Check your inbox and spam." Same message whether the email exists or not.</td><td><code>POST /auth/password/forgot</code></td></tr>
+    <tr><td class="num">2</td><td class="screen">New password</td><td>6-digit code + new password (8 characters min). States: wrong or expired code, too many tries (wait a few minutes), success → logged in.</td><td><code>POST /auth/password/reset</code></td></tr>
+    <tr><td class="num">3</td><td class="screen">Profile</td><td>Name, email, phone. Change password, log out, <b>log out on all devices</b>.</td><td><code>GET /auth/me</code>, <code>/auth/logout-all</code></td></tr>
+    <tr><td class="num">4</td><td class="screen">Change password</td><td>Current password + new one. Message: "You were logged out on your other devices."</td><td><code>POST /auth/password/change</code></td></tr>
+    <tr><td class="num">5</td><td class="screen">"Continue with Google"</td><td>Only the button on Log in and Create account for now (the real Google sign-in needs a development build, we do it together later).</td><td><code>POST /auth/google</code></td></tr>
+
+    <tr><td class="group" colspan="4">Paying for a ticket (Mobile Money, Notch Pay)</td></tr>
+    <tr><td class="num">6</td><td class="screen">Waiting for payment</td><td>After "Pay": "Approve the payment on your phone (MTN or Orange)". Amount, number used, a countdown while the seat is held, cancel button.</td><td>payment PENDING</td></tr>
+    <tr><td class="num">7</td><td class="screen">Payment failed</td><td>One screen, four reasons: not enough money, refused, no answer in time, cancelled by you. Buttons: try again, use another number. Say clearly that the seat is no longer held.</td><td>FAILED</td></tr>
+    <tr><td class="num">8</td><td class="screen">Payment success</td><td>Short confirmation, then the e-ticket (already designed).</td><td>SUCCEEDED</td></tr>
+
+    <tr><td class="group" colspan="4">Trips and tickets</td></tr>
+    <tr><td class="num">9</td><td class="screen">My trips</td><td>Next trip first, then past trips. Status of each ticket: paid, boarded, cancelled, refunded. Empty state: "No trip yet" + search button.</td><td><code>GET /booking/tickets/mine</code></td></tr>
+    <tr><td class="num">10</td><td class="screen">Cancel a ticket</td><td>Confirmation sheet before departure, result screen. After departure: the button is gone, with a short explanation.</td><td><code>POST /booking/tickets/:id/cancel</code></td></tr>
+    <tr><td class="num">11</td><td class="screen">Rate your trip</td><td>After arrival: overall stars, then on time, comfort, staff, a comment. Once per trip.</td><td><code>POST /booking/reviews</code></td></tr>
+
+    <tr><td class="group" colspan="4">Parcels (receiver side)</td></tr>
+    <tr><td class="num">12</td><td class="screen">Track a parcel: every status</td><td>Enter the tracking code (or open a link). Timeline for each status: registered, on the bus, in transit, arrived, out for delivery, delivered, <b>on hold</b> (being checked), refused. No names or phones: the server hides them.</td><td><code>GET /parcels/track/:code</code></td></tr>
+    <tr><td class="num">13</td><td class="screen">Before you give your code</td><td>When the parcel is in front of you: "Check that the seal number is <code>S-0061</code> and not broken, check the contents, then give your 4-digit code." Link to refuse if something is wrong. <b>The app never shows the code itself</b>: the receiver gets it from the sender.</td><td><code>sealNumber</code> in tracking</td></tr>
+
+    <tr><td class="group" colspan="4">Every screen that loads data</td></tr>
+    <tr><td class="num">14</td><td class="screen">Loading, empty, error, offline</td><td>Skeleton while loading, a clear empty state, "Something went wrong · Try again", "No internet connection".</td><td>any request</td></tr>
+    <tr><td class="num">15</td><td class="screen">Session ended</td><td>Any <code>401</code> → back to Log in with "Please log in again".</td><td>any <code>401</code></td></tr>
+  </tbody>
+</table>
+
+<div class="box keep">
+  <b>Test numbers for the payment screens</b> (Notch Pay test mode, no real money): MTN <code>670000000</code> = success · <code>670000001</code> = not enough money · <code>670000002</code> = failed · <code>670000003</code> = no answer · <code>670000004</code> = cancelled. Orange: the same with <code>69</code> (<code>690000000</code>…). Design one state per case so we can test each of them once the payment is connected.
+</div>
+
+<h2><span class="n">3</span>How to work</h2>
+<ul>
+  <li><b>Same style as the canvas:</b> the colours and components in <code>mobile/src/theme</code> and <code>mobile/src/components/ui</code>, the dark pill tab bar with the orange active tab. No pile of identical cards, nothing that looks generated.</li>
+  <li><b>Customers never see staff words</b> (courier, driver, agent dashboard…).</li>
+  <li><b>Mock data first:</b> use <code>contracts/mocks.ts</code> and the types in <code>contracts/api-types.d.ts</code>, so the screens plug into the server without changes. The exact rules of each endpoint are in <code>docs/API.md</code> (look at "Rules every screen must know").</li>
+  <li><b>Pull requests:</b> one PR per group of screens (Account, Payment, Trips, Parcels), <b>base branch <code>main</code></b>, with screenshots in the description.</li>
+  <li>Please remove the <code>.kombai/</code> folder from the repo and add <code>.kombai/</code> to <code>.gitignore</code>.</li>
+</ul>
+
+<h2><span class="n">4</span>Connect the account screens to the real server now</h2>
+<p>All the Auth endpoints are built and tested, so you don't need mocks for them: connect <b>Log in, Create account, Forgot password, New password, Change password, Profile and Log out</b> to the server today. The other screens stay on mocks until their endpoints are ready.</p>
+
+<div class="keep">
+<p><b>Run the server on your laptop</b></p>
+<ul>
+  <li>I send you <code>server/.env</code> in private (never in the group, never in git: it holds the database and email passwords). Put it in the <code>server/</code> folder.</li>
+  <li>In <code>server/</code>: <code>npm install</code>, then <code>npm run dev</code>. Check <code>http://localhost:4000/api/health</code> in your browser: it answers <code>status: ok</code>. The database is online and shared, so you see the same data as everyone.</li>
+</ul>
+<p><b>Point the app at your laptop</b></p>
+<ul>
+  <li>Phone and laptop on the <b>same Wi-Fi</b>. Find your laptop's address with <code>ipconfig</code> (the IPv4 line, for example <code>192.168.1.20</code>).</li>
+  <li>Create <code>mobile/.env</code> with <code>EXPO_PUBLIC_API_URL=http://192.168.1.20:4000/api</code> (your IP), then restart Expo with <code>npx expo start --clear</code>. <code>localhost</code> does not work from a phone: it means the phone itself.</li>
+  <li>If the phone cannot reach the server, allow port 4000 in the Windows firewall (or allow Node.js when Windows asks).</li>
+  <li>Always call the server through <code>src/lib/api.ts</code>: it sends the session cookie (<code>credentials: 'include'</code>). Never store a token yourself.</li>
+</ul>
+</div>
+
+<table class="keep">
+  <thead><tr><th>Endpoint</th><th>Screen</th><th>Good to know</th></tr></thead>
+  <tbody>
+    <tr><td><code>POST /auth/login</code></td><td>Log in</td><td><code>401</code> = wrong email or password (one message for both)</td></tr>
+    <tr><td><code>POST /auth/register</code></td><td>Create account</td><td><code>409</code> = email or phone already used · <code>400</code> lists the bad fields in <code>details</code></td></tr>
+    <tr><td><code>GET /auth/me</code></td><td>App start</td><td><code>200</code> = logged in (customer screens) · <code>401</code> = show Log in</td></tr>
+    <tr><td><code>POST /auth/password/forgot</code> → <code>/reset</code></td><td>Forgot password</td><td>the 6-digit code really arrives <b>by email</b> (use your own email to test)</td></tr>
+    <tr><td><code>POST /auth/password/change</code></td><td>Change password</td><td>your other devices are logged out</td></tr>
+    <tr><td><code>POST /auth/logout</code> · <code>/logout-all</code></td><td>Profile</td><td>after it, <code>/auth/me</code> answers <code>401</code></td></tr>
+  </tbody>
+</table>
+<p>Test account: <code>customer@transitpro.test</code> / <code>Password123</code>, or create your own. All the rules are in <code>docs/API.md</code>, section Auth.</p>
+
+<div class="box keep">
+  <b>The one test I need from you:</b> on a real phone, log in, close the app completely, reopen it. <code>GET /auth/me</code> must answer <code>200</code>: the phone keeps the login in its secure cookie storage. Send me the result, <code>200</code> or <code>401</code>.
+</div>
+
+<h2><span class="n">5</span>One small setup item</h2>
+<ul>
+  <li><b>Package name:</b> add <code>"android": { "package": "com.transitpro.app" }</code> and <code>"ios": { "bundleIdentifier": "com.transitpro.app" }</code> to <code>mobile/app.json</code>. Google sign-in on the phone needs it.</li>
+</ul>
+
+<h2><span class="n">6</span>After this</h2>
+<p>Once these screens are done, we connect the rest of the customer app to the server as each endpoint is ready, then we split the next part of the work (web dashboard pages or a server service). I am building the payment logic (Notch Pay) and the base of the web dashboard in the meantime.</p>
+
+<footer>
+  <span>TransitPro · Next tasks · Adrien Tello</span>
+  <span>Questions: ask Charllson in the group or in private</span>
+</footer>
+
+</body>
+</html>

@@ -87,6 +87,7 @@ const SUMMARY: Record<string, string> = {
   'POST /hr/invites/{token}/accept': 'Accept an invitation: choose a password, the account is created',
   'GET /hr/invites': 'Invitations waiting (sent on approval, sent, expired)',
   'POST /hr/invites': 'Invite a staff member (sent at once, or when the agency is verified)',
+  'POST /hr/invites/bulk': 'Invite many people at once (rows read from a CSV, Excel or PDF file)',
   'POST /hr/invites/{id}/resend': 'Send a new link',
   'POST /hr/invites/{id}/cancel': 'Cancel an invitation',
   'GET /hr/employees': 'Staff of the agency',

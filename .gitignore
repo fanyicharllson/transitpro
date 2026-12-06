@@ -27,3 +27,6 @@ web/dist/
 
 # Test reports
 coverage/
+
+# Live settings and keys: never in git
+deploy/*.env

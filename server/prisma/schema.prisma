@@ -551,7 +551,7 @@ model StaffInvite {
   agencyId    String
   agency      Agency    @relation(fields: [agencyId], references: [id])
   email       String
-  phone       String
+  phone       String? // optional: a bulk list often has emails only
   fullName    String
   role        Role
   branchId    String?

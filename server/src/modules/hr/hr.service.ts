@@ -6,7 +6,7 @@ import { queueEmail } from '../../lib/email';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error';
 import { hashPassword } from '../auth/auth.service';
 import { inviteEmail } from './hr.emails';
-import type { CreateInviteInput, EmployeesQuery } from './hr.schemas';
+import { createInviteSchema, type CreateInviteInput, type EmployeesQuery } from './hr.schemas';
 
 // Owner: Lead (Fanyi Charllson), for Joy's HR module. Staff accounts only come from an invite.
 //
@@ -87,7 +87,7 @@ export async function createInvite(agencyId: string, input: CreateInviteInput, i
     const branch = await prisma.branch.findFirst({ where: { id: input.branchId, agencyId }, select: { id: true } });
     if (!branch) throw badRequest('Unknown branch for this agency', { branchId: ['Choose one of your branches'] });
   }
-  const taken = await prisma.user.findFirst({ where: { OR: [{ email: input.email }, { phone: input.phone }] }, select: { email: true } });
+  const taken = await prisma.user.findFirst({ where: { OR: [{ email: input.email }, ...(input.phone ? [{ phone: input.phone }] : [])] }, select: { email: true } });
   if (taken) {
     const field = taken.email === input.email ? 'email' : 'phone';
     throw conflict(`An account already uses this ${field}`, { [field]: [`This ${field} already has a TransitPro account`] });
@@ -99,6 +99,34 @@ export async function createInvite(agencyId: string, input: CreateInviteInput, i
   if (created.agency.status === 'APPROVED') await send(created);
   const fresh = await prisma.staffInvite.findUniqueOrThrow({ where: { id: created.id }, include: inviteInclude });
   return toRow(fresh, await inviterName(invitedById));
+}
+
+// POST /hr/invites/bulk: many people at once. Each row is checked like a single invite; a bad row is skipped
+// with its reason and never stops the others.
+export async function createMany(agencyId: string, rows: Record<string, unknown>[], invitedById: string) {
+  const created: PendingInviteRow[] = [];
+  const skipped: { row: number; email: string; reason: string }[] = [];
+  const seen = new Set<string>();
+  for (const [i, row] of rows.entries()) {
+    const email = typeof row.email === 'string' ? row.email.trim().toLowerCase() : '';
+    const parsed = createInviteSchema.safeParse(row);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      skipped.push({ row: i + 1, email, reason: `${issue.path.join('.') || 'row'}: ${issue.message}` });
+      continue;
+    }
+    if (seen.has(parsed.data.email)) {
+      skipped.push({ row: i + 1, email, reason: 'Twice in the file' });
+      continue;
+    }
+    seen.add(parsed.data.email);
+    try {
+      created.push(await createInvite(agencyId, parsed.data, invitedById));
+    } catch (err) {
+      skipped.push({ row: i + 1, email, reason: err instanceof Error ? err.message : 'Not invited' });
+    }
+  }
+  return { created, skipped };
 }
 
 // GET /hr/invites: invites not accepted and not cancelled
@@ -169,20 +197,20 @@ export async function preview(token: string): Promise<InvitePreview> {
 }
 
 // POST /hr/invites/:token/accept { password }: the account is made with what the AGENCY chose
-export async function accept(token: string, password: string) {
+export async function accept(token: string, password: string, fullName?: string) {
   const invite = await byToken(token);
   const passwordHash = await hashPassword(password);
   return prisma.$transaction(async (tx) => {
     // Used once, even with two clicks at the same second
     const { count } = await tx.staffInvite.updateMany({ where: { id: invite.id, acceptedAt: null, cancelledAt: null }, data: { acceptedAt: new Date(), tokenHash: null } });
     if (count !== 1) throw notFound('Invite', 'This invite link is not valid any more: ask your agency to send a new one');
-    const taken = await tx.user.findFirst({ where: { OR: [{ email: invite.email }, { phone: invite.phone }] }, select: { id: true } });
+    const taken = await tx.user.findFirst({ where: { OR: [{ email: invite.email }, ...(invite.phone ? [{ phone: invite.phone }] : [])] }, select: { id: true } });
     if (taken) throw conflict('An account already uses this email or phone: ask your agency');
     return tx.user.create({
       data: {
         email: invite.email,
         phone: invite.phone,
-        fullName: invite.fullName,
+        fullName: fullName ?? invite.fullName,
         passwordHash,
         role: invite.role,
         agencyId: invite.agencyId,

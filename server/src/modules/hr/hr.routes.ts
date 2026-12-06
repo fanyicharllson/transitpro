@@ -7,7 +7,7 @@ import { notImplemented } from '../../lib/http-error';
 import { audit, record } from '../../lib/audit';
 import { prisma } from '../../lib/prisma';
 import { publicUser } from '../auth/auth.service';
-import { acceptInviteSchema, createInviteSchema, employeesQuery, idParams, tokenParams } from './hr.schemas';
+import { BULK_MAX, acceptInviteSchema, bulkInviteSchema, createInviteSchema, employeesQuery, idParams, tokenParams } from './hr.schemas';
 import * as hr from './hr.service';
 
 // Owner: Joy (Human Resources). Invites and the staff list built by the Lead (Dec 2026).
@@ -21,7 +21,7 @@ hrRouter.get('/invites/:token', validate({ params: tokenParams }), async (req, r
   res.json({ data: await hr.preview(String(req.params.token)) });
 });
 hrRouter.post('/invites/:token/accept', authLimiter, validate({ params: tokenParams, body: acceptInviteSchema }), async (req, res) => {
-  const user = await hr.accept(String(req.params.token), req.body.password);
+  const user = await hr.accept(String(req.params.token), req.body.password, req.body.fullName);
   setSessionCookie(res, user);
   record(req, { action: 'hr.invite_accepted', actorId: user.id, actorName: user.fullName, actorRole: user.role, agencyId: user.agencyId, entityId: user.id });
   res.status(201).json({ data: { user: publicUser(user) } });
@@ -37,6 +37,10 @@ hrRouter.get('/invites', requireRole('HR_OFFICER'), async (req, res) => {
 });
 hrRouter.post('/invites', requireRole('HR_OFFICER'), validate({ body: createInviteSchema }), audit('hr.invite', (req) => `${req.body.email} · ${req.body.role}`), async (req, res) => {
   res.status(201).json({ data: await hr.createInvite(agency(req), req.body, req.user!.id) });
+});
+// Bulk: a list read from a CSV, Excel or PDF file in the browser (max BULK_MAX rows)
+hrRouter.post('/invites/bulk', requireRole('HR_OFFICER'), validate({ body: bulkInviteSchema }), audit('hr.invite_bulk', (req) => `${req.body.invites.length} rows (max ${BULK_MAX})`), async (req, res) => {
+  res.status(201).json({ data: await hr.createMany(agency(req), req.body.invites, req.user!.id) });
 });
 hrRouter.post('/invites/:id/resend', requireRole('HR_OFFICER'), validate({ params: idParams }), audit('hr.invite_resend'), async (req, res) => {
   res.json({ data: await hr.resend(agencyIdOf(req), String(req.params.id)) });

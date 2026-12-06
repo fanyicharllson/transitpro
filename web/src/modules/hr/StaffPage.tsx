@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { Me, PendingInviteRow, Role } from '@contracts/api-types';
 import { PageHeader } from '../../app/AppLayout';
 import { ROLE_LABEL } from '../../app/nav';
@@ -11,7 +11,8 @@ import { useToast } from '../../components/ui/Toast';
 import { errorMessage, fieldError } from '../../lib/api';
 import { ago, initials, phone } from '../../lib/format';
 import { useBranches } from '../agencies/agencies.api';
-import { useCancelInvite, useCreateInvite, useEmployees, useInvites, useResendInvite } from './hr.api';
+import { readPeopleFile, templateCsv, type PersonRow } from './readPeopleFile';
+import { useBulkInvite, useCancelInvite, useCreateInvite, useEmployees, useInvites, useResendInvite } from './hr.api';
 
 // Staff of the agency, and the people invited. Accounts only come from an invite: the person chooses their own
 // password from the email. While the agency waits for verification, invites are prepared and sent on approval.
@@ -42,7 +43,12 @@ export function StaffPage({ me }: { me: Me }) {
           </div>
           {view === 'invited' ? <InvitedList /> : <TeamList />}
         </Card>
-        {canInvite && <InviteForm setup={isSetup(me)} />}
+        {canInvite && (
+          <div className="flex min-w-0 flex-[2_1_300px] flex-col gap-4">
+            <InviteForm setup={isSetup(me)} />
+            <BulkInvite setup={isSetup(me)} />
+          </div>
+        )}
       </div>
     </>
   );
@@ -168,7 +174,7 @@ function InviteForm({ setup }: { setup: boolean }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     create.mutate(
-      { ...f, branchId: f.branchId || undefined },
+      { ...f, phone: f.phone.trim() || undefined, branchId: f.branchId || undefined },
       {
         onSuccess: (i) => {
           toast(i.status === 'WAITING_APPROVAL' ? `${i.fullName} added: the email leaves when your agency is verified` : `Invitation sent to ${i.email}`);
@@ -179,11 +185,11 @@ function InviteForm({ setup }: { setup: boolean }) {
   }
 
   return (
-    <Card title="Invite a staff member" subtitle={setup ? 'Saved now, emailed when TransitPro verifies your agency.' : 'They get an email to choose their password.'} className="min-w-0 flex-[2_1_300px]">
+    <Card title="Invite a staff member" subtitle={setup ? 'Saved now, emailed when TransitPro verifies your agency.' : 'They get an email to choose their password.'} className="min-w-0">
       <form onSubmit={submit} noValidate className="flex flex-col gap-3.5">
         <TextField label="Full name" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} error={err('fullName')} />
         <TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} error={err('email')} />
-        <TextField label="Phone" type="tel" placeholder="6 77 12 34 56" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} error={err('phone')} />
+        <TextField label="Phone (optional)" type="tel" placeholder="6 77 12 34 56" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} error={err('phone')} />
         <SelectField label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })} error={err('role')}>
           {ROLES.map((r) => (
             <option key={r} value={r}>
@@ -206,10 +212,150 @@ function InviteForm({ setup }: { setup: boolean }) {
           ))}
         </SelectField>
         <FormError message={create.isError && !['fullName', 'email', 'phone', 'role', 'branchId'].some(err) ? errorMessage(create.error) : null} />
-        <Button type="submit" icon="send" loading={create.isPending} disabled={f.fullName.trim().length < 2 || !f.email.includes('@') || f.phone.trim().length < 9}>
+        <Button type="submit" icon="send" loading={create.isPending} disabled={f.fullName.trim().length < 2 || !f.email.includes('@')}>
           {setup ? 'Add to my team' : 'Send the invitation'}
         </Button>
       </form>
+    </Card>
+  );
+}
+
+// Many people at once: the owner picks a file (CSV, Excel or PDF), checks the list, then invites everybody.
+// The file is read in the browser; only the confirmed rows are sent.
+function BulkInvite({ setup }: { setup: boolean }) {
+  const branches = useBranches();
+  const bulk = useBulkInvite();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [rows, setRows] = useState<PersonRow[] | null>(null);
+  const [file, setFile] = useState('');
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [role, setRole] = useState<Role>('COUNTER_AGENT');
+  const [branchId, setBranchId] = useState('');
+  const [skipped, setSkipped] = useState<{ row: number; email: string; reason: string }[]>([]);
+
+  async function pick(f: File | undefined) {
+    if (!f) return;
+    setReading(true);
+    setReadError(null);
+    setSkipped([]);
+    try {
+      const found = await readPeopleFile(f, branches.data ?? []);
+      if (found.length === 0) throw new Error('No email address found in this file');
+      setRows(found.slice(0, 200));
+      setFile(f.name);
+    } catch (e) {
+      setReadError(e instanceof Error ? e.message : 'This file could not be read');
+      setRows(null);
+    } finally {
+      setReading(false);
+      if (input.current) input.current.value = '';
+    }
+  }
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([templateCsv()], { type: 'text/csv' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'transitpro-staff.csv' });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function send() {
+    if (!rows) return;
+    bulk.mutate(
+      rows.map((r) => ({ ...r, role: r.role ?? role, branchId: r.branchId ?? (branchId || undefined) })),
+      {
+        onSuccess: (res) => {
+          toast(`${res.created.length} ${res.created.length === 1 ? 'person' : 'people'} invited${setup ? ': emailed when your agency is verified' : ''}`);
+          setSkipped(res.skipped);
+          setRows(null);
+        },
+      },
+    );
+  }
+
+  return (
+    <Card title="Invite many at once" subtitle="Have your staff in a list? Put it in a CSV, Excel or PDF file and invite everybody in one go.">
+      <div className="flex flex-col gap-3.5">
+        {!rows && (
+          <>
+            <ul className="flex flex-col gap-1.5 text-[13px] text-muted">
+              <li>• A table with the columns <b className="text-body">name, email, phone, role, branch</b> keeps everything</li>
+              <li>• Any other file (a PDF, a list): we take every email address in it</li>
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" icon="file" loading={reading} onClick={() => input.current?.click()}>
+                Choose a file
+              </Button>
+              <Button variant="ghost" icon="arrowUpRight" onClick={download}>
+                Template
+              </Button>
+            </div>
+            <input ref={input} type="file" accept=".csv,.txt,.xlsx,.pdf" className="sr-only" aria-label="File with your staff" onChange={(e) => pick(e.target.files?.[0])} />
+          </>
+        )}
+        {readError && <FormError message={readError} />}
+        {rows && (
+          <>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="min-w-0 truncate font-semibold text-ink">
+                {rows.length} found in {file}
+              </span>
+              <Button variant="ghost" icon="x" onClick={() => setRows(null)}>
+                Other file
+              </Button>
+            </div>
+            <ul className="max-h-[260px] divide-y divide-line overflow-y-auto rounded-xl border border-line">
+              {rows.map((r, i) => (
+                <li key={r.email} className="flex items-center gap-2 px-3 py-2 text-[13px]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-ink">{r.fullName}</span>
+                    <span className="block truncate text-muted">
+                      {r.email}
+                      {r.role ? ` · ${ROLE_LABEL[r.role]}` : ''}
+                    </span>
+                  </span>
+                  <button type="button" aria-label={`Remove ${r.email}`} className="rounded-lg p-1.5 text-muted hover:bg-soft hover:text-ink" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <SelectField label="Role (when the file has none)" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABEL[r]}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField label="Branch (when the file has none)" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+              <option value="">All branches</option>
+              {branches.data?.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.city} · {b.name}
+                </option>
+              ))}
+            </SelectField>
+            <FormError message={bulk.isError ? errorMessage(bulk.error) : null} />
+            <Button icon="send" loading={bulk.isPending} disabled={rows.length === 0} onClick={send}>
+              Invite {rows.length} {rows.length === 1 ? 'person' : 'people'}
+            </Button>
+          </>
+        )}
+        {skipped.length > 0 && (
+          <div role="status" className="rounded-xl bg-warning-tint p-3 text-[13px] text-warning">
+            <b>Not invited ({skipped.length}):</b>
+            <ul className="mt-1">
+              {skipped.slice(0, 10).map((s) => (
+                <li key={`${s.row}-${s.email}`}>
+                  {s.email || `Row ${s.row}`}: {s.reason}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </Card>
   );
 }

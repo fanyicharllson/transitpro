@@ -33,6 +33,8 @@ Protect `main` on GitHub: Settings > Branches > require the three checks and one
 
 ## 3. First deployment on Render (once)
 
+Write every value in `deploy/production.env` first (Notepad). Git never sends that file. Render takes it all at once: service > Environment > **Add from .env**, paste the Render part.
+
 1. **Database:** create a **new** PostgreSQL database for the live site. Do not reuse the development one: its demo passwords are written in this public repository.
 2. **Email:** Render (free) blocks SMTP. Create a Brevo account, verify the project's Gmail address as a sender, create an API key.
 3. **Render:** sign in with GitHub, New > Blueprint, choose this repository. Render reads `render.yaml` and asks for the values: database, email, Cloudinary, Notch Pay **test** keys, Google.

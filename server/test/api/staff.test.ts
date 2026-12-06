@@ -85,6 +85,37 @@ describe('Invites of a verified agency', () => {
   });
 });
 
+describe('Bulk invites', () => {
+  it('invites every good row, and says why the others were skipped', async () => {
+    const rows = [
+      { fullName: 'Bulk One', email: 'bulk1@mail.cm', role: 'DRIVER' },
+      { fullName: 'Bulk Two', email: 'BULK2@mail.cm', phone: '677300002', role: 'COURIER', branchId: a.destination },
+      { fullName: 'Bulk One again', email: 'bulk1@mail.cm', role: 'DRIVER' },
+      { fullName: 'No mail', email: 'not-an-email', role: 'DRIVER' },
+      { fullName: 'Boss', email: 'boss@mail.cm', role: 'AGENCY_OWNER' },
+      { fullName: 'Already', email: a.email.agent, role: 'DRIVER' },
+      { fullName: 'Elsewhere', email: 'else@mail.cm', role: 'DRIVER', branchId: b.origin },
+    ];
+    const r = await as(a.email.owner).post('/hr/invites/bulk', { invites: rows });
+    expect(r.status).toBe(201);
+    expect(r.body.data.created.map((c: { email: string }) => c.email)).toEqual(['bulk1@mail.cm', 'bulk2@mail.cm']);
+    expect(r.body.data.skipped.map((s: { row: number }) => s.row)).toEqual([3, 4, 5, 6, 7]);
+    expect(linkFor('bulk2@mail.cm')).toBeDefined();
+    expect(await auditLine({ action: 'hr.invite_bulk', agencyId: a.id })).toBeTruthy();
+  });
+  it('limits the size and the people allowed', async () => {
+    expect((await as(a.email.owner).post('/hr/invites/bulk', { invites: [] })).status).toBe(400);
+    const many = Array.from({ length: 201 }, (_, i) => ({ fullName: 'X Y', email: `m${i}@mail.cm`, role: 'DRIVER' }));
+    expect((await as(a.email.owner).post('/hr/invites/bulk', { invites: many })).status).toBe(400);
+    expect((await as(a.email.agent).post('/hr/invites/bulk', { invites: [{ fullName: 'X Y', email: 'x@mail.cm', role: 'DRIVER' }] })).status).toBe(403);
+  });
+  it('the person can correct the name typed by the agency', async () => {
+    const token = linkFor('bulk1@mail.cm')!;
+    const r = await as(null).post(`/hr/invites/${token}/accept`, { password: PASSWORD, fullName: 'Jean Bulk Fotso' });
+    expect(r.body.data.user).toMatchObject({ fullName: 'Jean Bulk Fotso', phone: null, role: 'DRIVER' });
+  });
+});
+
 describe('Invites prepared during the review', () => {
   let owner: string;
   let agencyId: string;
