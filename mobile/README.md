@@ -11,7 +11,9 @@ npx expo install --fix      # aligns native packages with SDK 54
 npx expo start
 ```
 
-Testing on a phone: set `EXPO_PUBLIC_API_URL=http://<your-computer-LAN-IP>:4000/api` in `mobile/.env`.
+The app talks to the **live server** (`https://transitpro-api-yrvl.onrender.com/api/v1`) by default: nothing to set. The first call can take a minute while the server wakes up. The live demo accounts use a password the Lead gives you privately (not `Password123`).
+
+To use a server running on your computer instead, copy `mobile/.env.example` to `mobile/.env` and set `EXPO_PUBLIC_API_URL=http://<your-computer-LAN-IP>:4000/api/v1` (a phone cannot reach `localhost`).
 
 ## Routes → design screens → owner
 

@@ -2,8 +2,9 @@
 // credentials: 'include' makes React Native keep and send the httpOnly session cookie
 // (iOS and Android store it natively). Never save tokens in AsyncStorage.
 //
-// API_URL: your computer's LAN IP while testing on a phone, e.g. http://192.168.1.20:4000/api
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000/api';
+// API_URL: the live server by default (the first call can take a minute while it wakes up).
+// To use a server on your computer, set EXPO_PUBLIC_API_URL in mobile/.env (see mobile/.env.example).
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://transitpro-api-yrvl.onrender.com/api/v1';
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) {
