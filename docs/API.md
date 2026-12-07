@@ -137,7 +137,8 @@ Web dashboard after login: if `me.agency.status` is `PENDING`, show the "waiting
 | POST | `/fleet/fuel` | FLEET_MANAGER, DRIVER | `{ busId, liters, cost, odometerKm }` → `FuelLogRow` (`byDriver`: filled by a driver). Cost → Finance expense. A driver only for the bus of their trip | Driver Today | ✅ |
 | POST | `/fleet/breakdowns` | DRIVER | `{ tripId, description, lat?, lng? }` → `MaintenanceRecord` (BREAKDOWN). Own trip only; bus IN_MAINTENANCE at once | Driver Today "Breakdown" | ✅ |
 | POST | `/fleet/trips/:tripId/location` | DRIVER | `{ lat, lng }` every 30 s → `LocationSaved`. Own trip, BOARDING or DEPARTED only (409) | Driver "Start trip · share location" | ✅ |
-| GET | `/fleet/live` | BRANCH_MANAGER, FLEET_MANAGER | `LiveMap`: buses BOARDING / DEPARTED with their last position, couriers out for delivery | Web · Live tracking, Dashboard map | ✅ |
+| GET | `/fleet/live` | BRANCH_MANAGER, FLEET_MANAGER | `LiveMap`: buses BOARDING / DEPARTED with their last position, passengers / seats, parcels on board, `late`; couriers out for delivery with their last handover GPS, branch, delivered / refused today, cash to remit | Web · Live tracking, Dashboard map | ✅ |
+| GET | `/fleet/live/couriers/:id` | BRANCH_MANAGER, FLEET_MANAGER | `CourierRoute`: the courier's stops today (delivered, refused with the reason, still to deliver) and phone for "Call". A courier of this agency only (404) | Web · Live tracking, courier panel | ✅ |
 
 Costs (maintenance, fuel) are recorded with `finance.recordExpense(tx, ...)` in the same transaction: until Finance builds it, a maintenance with a cost and a fuel fill answer 501.
 **Booking:** do not sell seats or schedule trips on a bus whose `status` is not `ACTIVE`.

@@ -103,6 +103,7 @@ const SUMMARY: Record<string, string> = {
   'POST /fleet/breakdowns': 'Driver reports a breakdown on the road',
   'POST /fleet/trips/{tripId}/location': 'Driver phone sends the bus position (every 30 s)',
   'GET /fleet/live': 'Buses on the road and couriers out, for the live map',
+  'GET /fleet/live/couriers/{id}': "A courier's stops today (delivered, refused, still to deliver)",
   'GET /audit/admin': 'Audit log of the platform',
 };
 
