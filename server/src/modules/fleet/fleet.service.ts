@@ -1,5 +1,5 @@
 import type { Bus, MaintenanceRecord as MaintenanceRow, Prisma } from '@prisma/client';
-import type { BusRow, FuelLogRow, LiveMap, LocationSaved, MaintenanceRecord, Paginated } from '@contracts/api-types';
+import type { BusDetail, BusRow, FleetStats, FuelLogRow, LiveMap, LocationSaved, MaintenanceRecord, Paginated } from '@contracts/api-types';
 import { prisma } from '../../lib/prisma';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error';
 import * as finance from '../finance/finance.service';
@@ -253,6 +253,25 @@ export function completeMaintenance(id: string, input: CompleteMaintenanceInput,
 
 // ─────────────── Fuel ───────────────
 
+const fuelInclude = {
+  bus: { select: { plateNumber: true } },
+  recordedBy: { select: { user: { select: { fullName: true, role: true } } } },
+} satisfies Prisma.FuelLogInclude;
+
+function toFuelRow(log: Prisma.FuelLogGetPayload<{ include: typeof fuelInclude }>): FuelLogRow {
+  return {
+    id: log.id,
+    busId: log.busId,
+    busPlate: log.bus.plateNumber,
+    liters: log.liters,
+    cost: log.cost,
+    odometerKm: log.odometerKm,
+    filledAt: log.filledAt.toISOString(),
+    recordedBy: log.recordedBy.user.fullName,
+    byDriver: log.recordedBy.user.role === 'DRIVER',
+  };
+}
+
 // POST /fleet/fuel: fleet manager, or a driver for the bus of one of their current trips
 export async function recordFuel(input: FuelInput, ctx: StaffContext & { isDriver: boolean }): Promise<FuelLogRow> {
   const bus = await findBus(input.busId, ctx.agencyId);
@@ -266,7 +285,7 @@ export async function recordFuel(input: FuelInput, ctx: StaffContext & { isDrive
   return prisma.$transaction(async (tx) => {
     const log = await tx.fuelLog.create({
       data: { busId: bus.id, liters: input.liters, cost: input.cost, odometerKm: input.odometerKm, recordedById: ctx.employeeId },
-      include: { recordedBy: { select: { user: { select: { fullName: true } } } } },
+      include: fuelInclude,
     });
     await tx.bus.update({ where: { id: bus.id }, data: { odometerKm: input.odometerKm } });
     await finance.recordExpense(tx, {
@@ -277,16 +296,7 @@ export async function recordFuel(input: FuelInput, ctx: StaffContext & { isDrive
       recordedById: ctx.employeeId,
       busId: bus.id,
     });
-    return {
-      id: log.id,
-      busId: bus.id,
-      busPlate: bus.plateNumber,
-      liters: log.liters,
-      cost: log.cost,
-      odometerKm: log.odometerKm,
-      filledAt: log.filledAt.toISOString(),
-      recordedBy: log.recordedBy.user.fullName,
-    };
+    return toFuelRow(log);
   });
 }
 
@@ -393,5 +403,67 @@ export async function live(agencyId: string, now = new Date()): Promise<LiveMap>
         lastSeenAt: fix?.createdAt.toISOString() ?? null,
       };
     }),
+  };
+}
+
+// ─────────────── Fleet page: counters and the selected bus ───────────────
+
+// Cameroon is UTC+1 all year: "this month" and "this year" start at local midnight
+const CAMEROON_OFFSET_MS = 3_600_000;
+function localStart(now: Date, unit: 'month' | 'year'): Date {
+  const local = new Date(now.getTime() + CAMEROON_OFFSET_MS);
+  const month = unit === 'month' ? local.getUTCMonth() : 0;
+  return new Date(Date.UTC(local.getUTCFullYear(), month, 1) - CAMEROON_OFFSET_MS);
+}
+
+// GET /fleet/stats: the counters and the tab numbers of the Fleet page
+export async function stats(agencyId: string, now = new Date()): Promise<FleetStats> {
+  const [buses, tripsBlocked, fuel] = await Promise.all([
+    prisma.bus.findMany({ where: { agencyId }, select: { status: true, nextServiceDue: true, ...withFuel } }),
+    prisma.trip.count({ where: { agencyId, bus: { status: 'IN_MAINTENANCE' }, ...UPCOMING_TRIP, departureAt: { gt: now } } }),
+    prisma.fuelLog.aggregate({ where: { bus: { agencyId }, filledAt: { gte: localStart(now, 'month') } }, _sum: { cost: true } }),
+  ]);
+  const count = (status: Bus['status']) => buses.filter((b) => b.status === status).length;
+  // A bus out of service is not serviced: it does not count as due
+  const dueDates = buses.flatMap((b) => (b.status !== 'OUT_OF_SERVICE' && b.nextServiceDue ? [b.nextServiceDue] : []));
+  const uses = buses.map((b) => fuelLitersPer100Km(b.fuelLogs)).filter((v): v is number => v !== null);
+  return {
+    total: buses.length,
+    active: count('ACTIVE'),
+    inMaintenance: count('IN_MAINTENANCE'),
+    outOfService: count('OUT_OF_SERVICE'),
+    tripsBlocked,
+    serviceDue: dueDates.filter((d) => isServiceDueSoon(d, now)).length,
+    serviceOverdue: dueDates.filter((d) => d < now).length,
+    fuelThisMonth: {
+      cost: fuel._sum.cost ?? 0,
+      litersPer100Km: uses.length ? Math.round((uses.reduce((a, b) => a + b, 0) / uses.length) * 10) / 10 : null,
+    },
+  };
+}
+
+const FUEL_FILLS_SHOWN = 8;
+const MAINTENANCE_SHOWN = 10;
+
+// GET /fleet/buses/:id: everything the side panel shows for one bus
+export async function busDetail(id: string, agencyId: string, now = new Date()): Promise<BusDetail> {
+  const bus = await prisma.bus.findFirst({ where: { id, agencyId }, include: withFuel });
+  if (!bus) throw notFound('Bus');
+  const plate = { bus: { select: { plateNumber: true } } };
+  const [open, records, fills, spent, blocked] = await Promise.all([
+    prisma.maintenanceRecord.findFirst({ where: { busId: bus.id, completedAt: null }, include: plate }),
+    prisma.maintenanceRecord.findMany({ where: { busId: bus.id }, include: plate, orderBy: { startedAt: 'desc' }, take: MAINTENANCE_SHOWN }),
+    prisma.fuelLog.findMany({ where: { busId: bus.id }, include: fuelInclude, orderBy: { filledAt: 'desc' }, take: FUEL_FILLS_SHOWN }),
+    // Read only: the expenses belong to Finance (fuel and repairs recorded through finance.recordExpense)
+    prisma.expense.aggregate({ where: { agencyId, busId: bus.id, incurredAt: { gte: localStart(now, 'year') } }, _sum: { amount: true } }),
+    bus.status === 'ACTIVE' ? 0 : blockedTrips(prisma, bus.id),
+  ]);
+  return {
+    bus: toBusRow(bus),
+    openMaintenance: open ? toMaintenance(open, blocked) : null,
+    tripsBlocked: blocked,
+    spentThisYear: spent._sum.amount ?? 0,
+    fuelFills: fills.map(toFuelRow),
+    maintenance: records.map((r) => toMaintenance(r, r.completedAt ? 0 : blocked)),
   };
 }

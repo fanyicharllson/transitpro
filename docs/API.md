@@ -127,12 +127,14 @@ Web dashboard after login: if `me.agency.status` is `PENDING`, show the "waiting
 | Method | Path | Who | Purpose | Screen | Status |
 |---|---|---|---|---|---|
 | GET | `/fleet/buses?status=&q=&page=&limit=` | FLEET_MANAGER, BRANCH_MANAGER | `Paginated<BusRow>`: next service first. `q` = part of the plate | Web · Fleet, Dashboard "Bus needing attention" | ✅ |
+| GET | `/fleet/stats` | FLEET_MANAGER, BRANCH_MANAGER | `FleetStats`: buses per status, trips blocked, services due this week / overdue, fuel this month (FCFA, average L / 100 km) | Web · Fleet counters and tabs | ✅ |
+| GET | `/fleet/buses/:id` | FLEET_MANAGER, BRANCH_MANAGER | `BusDetail`: the bus, its open maintenance, trips blocked, spent this year (Finance expenses), last 8 fuel fills, last 10 maintenance records | Web · Fleet, panel of the selected bus | ✅ |
 | POST | `/fleet/buses` | FLEET_MANAGER | `{ plateNumber, model, capacity, busClass?, odometerKm?, nextServiceDue? }` → `BusRow`. Plate unique in the whole system (409) | Web · Fleet | ✅ |
 | PATCH | `/fleet/buses/:id` | FLEET_MANAGER | Any of `{ model, capacity, busClass, status: ACTIVE \| OUT_OF_SERVICE, odometerKm, nextServiceDue }` → `BusRow`. Odometer never goes down (400). Out of service refused while trips are waiting (409). IN_MAINTENANCE only through maintenance | Web · Fleet | ✅ |
 | GET | `/fleet/buses/:id/maintenance` | FLEET_MANAGER | `MaintenanceRecord[]`, newest first | Web · Fleet | ✅ |
 | POST | `/fleet/maintenance` | FLEET_MANAGER | `{ busId, type: SCHEDULED_SERVICE \| REPAIR \| INSPECTION, description, cost? }` → `MaintenanceRecord`. Bus IN_MAINTENANCE → its future trips stop selling (`tripsBlocked`); cost → Finance expense. One open record per bus (409) | Dashboard "Bus needing attention" | ✅ |
 | POST | `/fleet/maintenance/:id/complete` | FLEET_MANAGER | `{ odometerKm?, nextServiceDue? }` → `MaintenanceRecord`. Bus back to ACTIVE | Web · Fleet | ✅ |
-| POST | `/fleet/fuel` | FLEET_MANAGER, DRIVER | `{ busId, liters, cost, odometerKm }` → `FuelLogRow`. Cost → Finance expense. A driver only for the bus of their trip | Driver Today | ✅ |
+| POST | `/fleet/fuel` | FLEET_MANAGER, DRIVER | `{ busId, liters, cost, odometerKm }` → `FuelLogRow` (`byDriver`: filled by a driver). Cost → Finance expense. A driver only for the bus of their trip | Driver Today | ✅ |
 | POST | `/fleet/breakdowns` | DRIVER | `{ tripId, description, lat?, lng? }` → `MaintenanceRecord` (BREAKDOWN). Own trip only; bus IN_MAINTENANCE at once | Driver Today "Breakdown" | ✅ |
 | POST | `/fleet/trips/:tripId/location` | DRIVER | `{ lat, lng }` every 30 s → `LocationSaved`. Own trip, BOARDING or DEPARTED only (409) | Driver "Start trip · share location" | ✅ |
 | GET | `/fleet/live` | BRANCH_MANAGER, FLEET_MANAGER | `LiveMap`: buses BOARDING / DEPARTED with their last position, couriers out for delivery | Web · Live tracking, Dashboard map | ✅ |

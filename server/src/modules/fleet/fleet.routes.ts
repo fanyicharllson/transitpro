@@ -32,6 +32,13 @@ const staff = (req: Request) => ({ agencyId: agencyIdOf(req), employeeId: employ
 fleetRouter.get('/buses', requireRole('FLEET_MANAGER', 'BRANCH_MANAGER'), validate({ query: busListQuery }), async (req, res) => {
   res.json({ data: await fleet.listBuses(req.query as unknown as z.infer<typeof busListQuery>, agencyIdOf(req)) });
 });
+// Fleet page: counters and tab numbers, and the panel of one bus (branch managers read them too)
+fleetRouter.get('/stats', requireRole('FLEET_MANAGER', 'BRANCH_MANAGER'), async (req, res) => {
+  res.json({ data: await fleet.stats(agencyIdOf(req)) });
+});
+fleetRouter.get('/buses/:id', requireRole('FLEET_MANAGER', 'BRANCH_MANAGER'), validate({ params: idParam }), async (req, res) => {
+  res.json({ data: await fleet.busDetail(String(req.params.id), agencyIdOf(req)) });
+});
 fleetRouter.post('/buses', requireRole('FLEET_MANAGER'), validate({ body: createBusSchema }), audit('fleet.bus_add', (req) => req.body.plateNumber), async (req, res) => {
   res.status(201).json({ data: await fleet.createBus(req.body, agencyIdOf(req)) });
 });

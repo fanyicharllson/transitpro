@@ -319,3 +319,65 @@ describe('Breakdown on the road', () => {
     expect((await as(a.email.driver).post('/fleet/breakdowns', { tripId: done.id, description: 'Flat tyre' })).status).toBe(400);
   });
 });
+
+describe('Fleet page: counters and the panel of one bus', () => {
+  it('counts buses per status, trips blocked, services due and fuel this month', async () => {
+    // Agency B starts with the world's bus only: every number below is known
+    const add = async (over: object = {}) => (await as(fleetB).post('/fleet/buses', busBody(over))).body.data.id as string;
+    const soon = await add({ nextServiceDue: new Date(Date.now() + 3 * DAY).toISOString(), odometerKm: 1000 });
+    await add({ nextServiceDue: new Date(Date.now() - 2 * DAY).toISOString() }); // overdue
+    const out = await add({ nextServiceDue: new Date(Date.now() - 9 * DAY).toISOString() });
+    await as(fleetB).patch(`/fleet/buses/${out}`, { status: 'OUT_OF_SERVICE' }); // not serviced: not counted as due
+    const repair = await add();
+    const t = await prisma.trip.findUniqueOrThrow({ where: { id: b.tripId } });
+    await prisma.trip.create({ data: { agencyId: b.id, routeId: t.routeId, busId: repair, originBranchId: t.originBranchId, destinationBranchId: t.destinationBranchId, departureAt: new Date(Date.now() + DAY), arrivalEta: new Date(Date.now() + 2 * DAY), price: 6000 } });
+    await as(fleetB).post('/fleet/maintenance', { busId: repair, type: 'REPAIR', description: 'Gearbox' });
+    await as(fleetB).post('/fleet/fuel', { busId: soon, liters: 100, cost: 84000, odometerKm: 1000 });
+    await as(fleetB).post('/fleet/fuel', { busId: soon, liters: 140, cost: 117600, odometerKm: 1500 });
+
+    const r = await as(fleetB).get('/fleet/stats');
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({
+      total: 5,
+      active: 3,
+      inMaintenance: 1,
+      outOfService: 1,
+      tripsBlocked: 1,
+      serviceDue: 2,
+      serviceOverdue: 1,
+      fuelThisMonth: { cost: 201600, litersPer100Km: 28 },
+    });
+    expect((await as(b.email.manager).get('/fleet/stats')).status).toBe(200);
+    expect((await as(b.email.driver).get('/fleet/stats')).status).toBe(403);
+  });
+
+  it('shows one bus: open repair, trips blocked, spent this year, fuel fills and history', async () => {
+    const busId = await newBus({ odometerKm: 100 });
+    await tripOn(busId);
+    const done = await as(fleetA).post('/fleet/maintenance', { busId, type: 'INSPECTION', description: 'Visite technique' });
+    await as(fleetA).post(`/fleet/maintenance/${done.body.data.id}/complete`, {});
+    const open = await as(fleetA).post('/fleet/maintenance', { busId, type: 'REPAIR', description: 'Front brakes' });
+    await as(a.email.driver).post('/fleet/fuel', { busId, liters: 60, cost: 50400, odometerKm: 200 }); // the driver of its trip
+    const recordedById = (await prisma.employee.findFirstOrThrow({ where: { user: { email: fleetA } } })).id;
+    const lastYear = new Date(new Date().getFullYear() - 1, 5, 1);
+    await prisma.expense.createMany({
+      data: [
+        { agencyId: a.id, busId, category: 'MAINTENANCE', amount: 185000, description: 'Front brakes', recordedById },
+        { agencyId: a.id, busId, category: 'FUEL', amount: 99999, description: 'Last year', recordedById, incurredAt: lastYear },
+      ],
+    });
+
+    const r = await as(fleetA).get(`/fleet/buses/${busId}`);
+    expect(r.status).toBe(200);
+    expect(r.body.data.bus).toMatchObject({ id: busId, status: 'IN_MAINTENANCE' });
+    expect(r.body.data.openMaintenance).toMatchObject({ id: open.body.data.id, description: 'Front brakes', tripsBlocked: 1 });
+    expect(r.body.data.tripsBlocked).toBe(1);
+    expect(r.body.data.spentThisYear).toBe(185000);
+    expect(r.body.data.fuelFills).toEqual([expect.objectContaining({ liters: 60, cost: 50400, byDriver: true, busPlate: r.body.data.bus.plateNumber })]);
+    expect(r.body.data.maintenance.map((m: { description: string }) => m.description)).toEqual(['Front brakes', 'Visite technique']);
+
+    expect((await as(a.email.manager).get(`/fleet/buses/${busId}`)).status).toBe(200);
+    expect((await as(a.email.driver).get(`/fleet/buses/${busId}`)).status).toBe(403);
+    expect((await as(fleetB).get(`/fleet/buses/${busId}`)).status).toBe(404);
+  });
+});
