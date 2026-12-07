@@ -214,9 +214,12 @@ const at = (day: number, hhmm: string, plusMinutes = 0) => {
   const [h, m] = hhmm.split(':').map(Number);
   return new Date(Date.UTC(2026, 11, day, h - 1, m + plusMinutes)).toISOString();
 };
-const trip = (id: string, day: number, time: string, minutes: number, arrivalBranch: string, b: ScheduleTrip['bus'], driver: ScheduleTrip['driver'], price: number, seatsSold: number, parcelsLoaded = 0): ScheduleTrip => ({
-  id, departureAt: at(day, time), arrivalEta: at(day, time, minutes), arrivalBranch, bus: b, driver, price, seatsSold, parcelsLoaded, status: 'SCHEDULED',
-});
+// One departure of a route: [id, day of December, time, bus, driver, seats sold, parcels loaded]
+type Departure = [string, number, string, ScheduleTrip['bus'], ScheduleTrip['driver'], number, number?];
+const trips = (route: { minutes: number; arrivalBranch: string; price: number }, list: Departure[]): ScheduleTrip[] =>
+  list.map(([id, day, time, b, driver, seatsSold, parcelsLoaded = 0]) => ({
+    id, departureAt: at(day, time), arrivalEta: at(day, time, route.minutes), arrivalBranch: route.arrivalBranch, bus: b, driver, price: route.price, seatsSold, parcelsLoaded, status: 'SCHEDULED',
+  }));
 
 export const scheduleWeek: ScheduleWeek = {
   weekStart: '2026-12-07',
@@ -224,37 +227,37 @@ export const scheduleWeek: ScheduleWeek = {
   routes: [
     {
       id: 'rt_yde', originCity: 'Douala', destinationCity: 'Yaoundé', durationMinutes: 240, basePrice: 6000,
-      trips: [
-        trip('tr_1', 7, '06:00', 240, 'Mvan', lt214, paul, 6000, 70, 21),
-        trip('tr_2', 7, '12:00', 240, 'Mvan', ce077, jean, 6000, 41, 8),
-        trip('tr_3', 8, '06:00', 240, 'Mvan', lt214, paul, 6000, 65, 15),
-        trip('tr_4', 10, '08:00', 240, 'Mvan', lt330, jean, 6000, 58, 12),
-        trip('tr_5', 10, '12:00', 240, 'Mvan', ce077, null, 6000, 22),
-        trip('tr_6', 12, '06:00', 240, 'Mvan', lt214, paul, 6000, 34, 5),
-      ],
+      trips: trips({ minutes: 240, arrivalBranch: 'Mvan', price: 6000 }, [
+        ['tr_1', 7, '06:00', lt214, paul, 70, 21],
+        ['tr_2', 7, '12:00', ce077, jean, 41, 8],
+        ['tr_3', 8, '06:00', lt214, paul, 65, 15],
+        ['tr_4', 10, '08:00', lt330, jean, 58, 12],
+        ['tr_5', 10, '12:00', ce077, null, 22],
+        ['tr_6', 12, '06:00', lt214, paul, 34, 5],
+      ]),
     },
     {
       id: 'rt_baf', originCity: 'Douala', destinationCity: 'Bafoussam', durationMinutes: 300, basePrice: 7000,
-      trips: [
-        trip('tr_7', 7, '08:00', 300, 'Bafoussam', ce118, serge, 7000, 62, 9),
-        trip('tr_8', 8, '08:00', 300, 'Bafoussam', ce118, serge, 7000, 43, 4),
-        trip('tr_9', 11, '08:00', 300, 'Bafoussam', ce118, serge, 7000, 20),
-      ],
+      trips: trips({ minutes: 300, arrivalBranch: 'Bafoussam', price: 7000 }, [
+        ['tr_7', 7, '08:00', ce118, serge, 62, 9],
+        ['tr_8', 8, '08:00', ce118, serge, 43, 4],
+        ['tr_9', 11, '08:00', ce118, serge, 20],
+      ]),
     },
     {
       id: 'rt_kri', originCity: 'Douala', destinationCity: 'Kribi', durationMinutes: 180, basePrice: 5000,
-      trips: [
-        trip('tr_10', 7, '09:30', 180, 'Kribi', lt903, jean, 5000, 18, 6),
-        trip('tr_11', 9, '09:30', 180, 'Kribi', lt903, jean, 5000, 11),
-        trip('tr_12', 11, '09:30', 180, 'Kribi', lt903, jean, 5000, 7),
-      ],
+      trips: trips({ minutes: 180, arrivalBranch: 'Kribi', price: 5000 }, [
+        ['tr_10', 7, '09:30', lt903, jean, 18, 6],
+        ['tr_11', 9, '09:30', lt903, jean, 11],
+        ['tr_12', 11, '09:30', lt903, jean, 7],
+      ]),
     },
     {
       id: 'rt_bam', originCity: 'Douala', destinationCity: 'Bamenda', durationMinutes: 420, basePrice: 9000,
-      trips: [
-        trip('tr_13', 7, '15:00', 420, 'Bamenda', lt551, serge, 9000, 29, 3),
-        trip('tr_14', 9, '15:00', 420, 'Bamenda', lt551, null, 9000, 14),
-      ],
+      trips: trips({ minutes: 420, arrivalBranch: 'Bamenda', price: 9000 }, [
+        ['tr_13', 7, '15:00', lt551, serge, 29, 3],
+        ['tr_14', 9, '15:00', lt551, null, 14],
+      ]),
     },
   ],
   attention: [
