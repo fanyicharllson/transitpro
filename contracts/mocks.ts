@@ -16,6 +16,8 @@ import type {
   Paginated,
   ParcelTracking,
   RemittanceRow,
+  ScheduleTrip,
+  ScheduleWeek,
   SeatMap,
   Ticket,
   TripSearchResult,
@@ -193,5 +195,72 @@ export const parcelTracking: ParcelTracking = {
     { type: 'LOADED', city: 'Douala', at: '2026-11-02T07:00:00.000Z' },
     { type: 'ARRIVED', city: 'Yaoundé', at: '2026-11-02T11:10:00.000Z' },
     { type: 'HANDED_TO_COURIER', city: 'Yaoundé', at: '2026-11-02T12:05:00.000Z' },
+  ],
+};
+
+// ── Schedule (Web · Schedule, week of 7 to 13 December 2026, from Douala · Akwa) ──
+const bus = (id: string, plateNumber: string, capacity: number, status: ScheduleTrip['bus']['status'] = 'ACTIVE') => ({ id, plateNumber, capacity, status });
+const lt214 = bus('bus_lt214', 'LT 214 CE', 70);
+const ce077 = bus('bus_ce077', 'CE 077 PL', 70);
+const ce118 = bus('bus_ce118', 'CE 118 KD', 70);
+const lt903 = bus('bus_lt903', 'LT 903 AA', 30, 'IN_MAINTENANCE');
+const lt551 = bus('bus_lt551', 'LT 551 BT', 70);
+const lt330 = bus('bus_lt330', 'LT 330 MN', 70);
+const jean = { id: 'emp_jean', name: 'Jean Fotso' };
+const paul = { id: 'emp_paul', name: 'Paul Mbarga' };
+const serge = { id: 'emp_serge', name: 'Serge Nono' };
+// "Mon 7, 06:00" in Douala (UTC+1) → ISO
+const at = (day: number, hhmm: string, plusMinutes = 0) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return new Date(Date.UTC(2026, 11, day, h - 1, m + plusMinutes)).toISOString();
+};
+const trip = (id: string, day: number, time: string, minutes: number, arrivalBranch: string, b: ScheduleTrip['bus'], driver: ScheduleTrip['driver'], price: number, seatsSold: number, parcelsLoaded = 0): ScheduleTrip => ({
+  id, departureAt: at(day, time), arrivalEta: at(day, time, minutes), arrivalBranch, bus: b, driver, price, seatsSold, parcelsLoaded, status: 'SCHEDULED',
+});
+
+export const scheduleWeek: ScheduleWeek = {
+  weekStart: '2026-12-07',
+  branch: { id: 'br_akwa', name: 'Akwa', city: 'Douala' },
+  routes: [
+    {
+      id: 'rt_yde', originCity: 'Douala', destinationCity: 'Yaoundé', durationMinutes: 240, basePrice: 6000,
+      trips: [
+        trip('tr_1', 7, '06:00', 240, 'Mvan', lt214, paul, 6000, 70, 21),
+        trip('tr_2', 7, '12:00', 240, 'Mvan', ce077, jean, 6000, 41, 8),
+        trip('tr_3', 8, '06:00', 240, 'Mvan', lt214, paul, 6000, 65, 15),
+        trip('tr_4', 10, '08:00', 240, 'Mvan', lt330, jean, 6000, 58, 12),
+        trip('tr_5', 10, '12:00', 240, 'Mvan', ce077, null, 6000, 22),
+        trip('tr_6', 12, '06:00', 240, 'Mvan', lt214, paul, 6000, 34, 5),
+      ],
+    },
+    {
+      id: 'rt_baf', originCity: 'Douala', destinationCity: 'Bafoussam', durationMinutes: 300, basePrice: 7000,
+      trips: [
+        trip('tr_7', 7, '08:00', 300, 'Bafoussam', ce118, serge, 7000, 62, 9),
+        trip('tr_8', 8, '08:00', 300, 'Bafoussam', ce118, serge, 7000, 43, 4),
+        trip('tr_9', 11, '08:00', 300, 'Bafoussam', ce118, serge, 7000, 20),
+      ],
+    },
+    {
+      id: 'rt_kri', originCity: 'Douala', destinationCity: 'Kribi', durationMinutes: 180, basePrice: 5000,
+      trips: [
+        trip('tr_10', 7, '09:30', 180, 'Kribi', lt903, jean, 5000, 18, 6),
+        trip('tr_11', 9, '09:30', 180, 'Kribi', lt903, jean, 5000, 11),
+        trip('tr_12', 11, '09:30', 180, 'Kribi', lt903, jean, 5000, 7),
+      ],
+    },
+    {
+      id: 'rt_bam', originCity: 'Douala', destinationCity: 'Bamenda', durationMinutes: 420, basePrice: 9000,
+      trips: [
+        trip('tr_13', 7, '15:00', 420, 'Bamenda', lt551, serge, 9000, 29, 3),
+        trip('tr_14', 9, '15:00', 420, 'Bamenda', lt551, null, 9000, 14),
+      ],
+    },
+  ],
+  attention: [
+    { kind: 'BUS_IN_MAINTENANCE', message: 'LT 903 AA has 3 Kribi trips this week: give them another bus', tripIds: ['tr_10', 'tr_11', 'tr_12'] },
+    { kind: 'NO_DRIVER', message: 'Thu 12:00 to Yaoundé and Wed 15:00 to Bamenda', tripIds: ['tr_5', 'tr_14'] },
+    { kind: 'LICENCE_EXPIRES', message: 'Serge Nono: driving licence ends on 18 Dec', tripIds: [] },
+    { kind: 'SERVICE_DUE', message: 'LT 551 BT service on Wed 9 Dec, it drives Wed 15:00', tripIds: ['tr_14'] },
   ],
 };

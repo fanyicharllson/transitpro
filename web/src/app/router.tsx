@@ -5,6 +5,7 @@ import { ADMIN_BOTTOM, ADMIN_NAV, AGENCY_BOTTOM, AGENCY_NAV } from './nav';
 import { LoginPage } from '../modules/auth/LoginPage';
 import { FleetPage } from '../modules/fleet/FleetPage';
 import { LiveTrackingPage } from '../modules/live-tracking/LiveTrackingPage';
+import { SchedulePage } from '../modules/schedule/SchedulePage';
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage';
 import { AgencySignupPage } from '../modules/auth/AgencySignupPage';
 import { SettingsPage } from '../modules/auth/SettingsPage';
@@ -65,7 +66,7 @@ export function AppRoutes() {
         <Route path="branches" element={<BranchesPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="trips" element={<ComingSoonPage by="Joy (Booking)" title="Trips & booking" icon="ticket" text="Routes, trips, seat maps and counter ticket sales. Server: Joy (Booking)." />} />
-        <Route path="schedule" element={<ComingSoonPage by="Joy (Booking)" title="Schedule" icon="cal" text="The week's departures per route, drivers and buses assigned to each trip." />} />
+        <Route path="schedule" element={<SchedulePage />} />
         <Route path="live" element={<LiveTrackingPage />} />
         <Route path="fleet" element={<FleetPage />} />
         <Route path="staff" element={<RequireUser area="agency">{(me) => <StaffPage me={me} />}</RequireUser>} />
