@@ -154,7 +154,7 @@ function CourierCard({ item, dark }: Readonly<{ item: Extract<LiveItem, { kind: 
   const { done, total, progress } = courierStops(c);
   return (
     <>
-      <CardHead icon="bike" title={c.name} sub={`Courier${c.branch ? ` · ${c.branch}` : ''}`} dark={dark} />
+      <CardHead icon="bike" title={c.name} sub={['Courier', c.branch].filter(Boolean).join(' · ')} dark={dark} />
       <Figures dark={dark} items={[['Delivered', `${c.delivered} / ${total}`], ['Cash to remit', fcfa(c.cashToRemit)]]} />
       <Progress dark={dark} value={progress} right={`${total - done} to go`} tone="bg-warning" />
     </>
