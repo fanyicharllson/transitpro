@@ -125,9 +125,10 @@ export async function updateBus(id: string, input: UpdateBusInput, agencyId: str
     // Leaving maintenance goes through POST /fleet/maintenance/:id/complete, which closes the record
     if (bus.status === 'IN_MAINTENANCE')
       throw conflict('This bus is in maintenance: complete the maintenance record to change its status');
-    // Passengers already hold tickets on its next trips: the branch manager must move them to another bus first
+    // Passengers already hold tickets on its next trips: the branch manager must move them to another bus first.
+    // Only trips still to come: an old trip that was never closed does not hold the bus.
     if (input.status === 'OUT_OF_SERVICE') {
-      const upcoming = await prisma.trip.count({ where: { busId: bus.id, ...UPCOMING_TRIP } });
+      const upcoming = await blockedTrips(prisma, bus.id);
       if (upcoming > 0)
         throw conflict(`This bus has ${upcoming} upcoming trip(s): give them another bus before taking it out of service`, { upcomingTrips: upcoming });
     }

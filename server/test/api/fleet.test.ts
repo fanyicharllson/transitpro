@@ -151,6 +151,11 @@ describe('Update a bus', () => {
     expect(out.body.data.status).toBe('OUT_OF_SERVICE');
     expect((await as(fleetA).patch(`/fleet/buses/${body.data.id}`, { status: 'ACTIVE' })).body.data.status).toBe('ACTIVE');
   });
+  it('is not held by an old trip that was never closed', async () => {
+    const { body } = await as(fleetA).post('/fleet/buses', busBody());
+    await tripOn(body.data.id, { departureAt: new Date(Date.now() - 2 * DAY), arrivalEta: new Date(Date.now() - DAY) }); // still SCHEDULED
+    expect((await as(fleetA).patch(`/fleet/buses/${body.data.id}`, { status: 'OUT_OF_SERVICE' })).body.data.status).toBe('OUT_OF_SERVICE');
+  });
 });
 
 describe('Agency isolation', () => {
