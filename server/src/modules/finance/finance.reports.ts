@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { FinancePeriod, FinanceSummary, Paginated, PaymentRow, RevenueReport, RevenueRow } from '@contracts/api-types';
 import { prisma } from '../../lib/prisma';
+import { badRequest } from '../../lib/http-error';
 import { dayKey, periodRange, type FinanceContext } from './finance.service';
 import type { PaymentsQuery, RevenueQuery } from './finance.schemas';
 
@@ -72,9 +73,19 @@ const paymentForRevenue = {
 type RevenuePayment = Prisma.PaymentGetPayload<{ include: typeof paymentForRevenue }>;
 
 // GET /finance/revenue: per day, per route or per bus
+const MAX_RANGE_MS = 366 * DAY_MS;
+
+function revenueRange(query: RevenueQuery): { from: Date; to: Date } {
+  if (query.period) return periodRange(query.period);
+  if (!query.from || !query.to) throw badRequest('Give a period, or both from and to', { period: ['Give a period, or both from and to'] });
+  const from = new Date(query.from);
+  const to = new Date(query.to);
+  if (to <= from || to.getTime() - from.getTime() > MAX_RANGE_MS) throw badRequest('to must be after from, at most one year later', { to: ['to must be after from, at most one year later'] });
+  return { from, to };
+}
+
 export async function revenue(query: RevenueQuery, agencyId: string): Promise<RevenueReport> {
-  const range = query.period ? periodRange(query.period) : { from: new Date(query.from!), to: new Date(query.to!) };
-  const { from, to } = range;
+  const { from, to } = revenueRange(query);
   const [payments, expenses] = await Promise.all([
     prisma.payment.findMany({ where: { ...REVENUE, agencyId, settledAt: { gte: from, lt: to } }, include: paymentForRevenue }),
     prisma.expense.findMany({ where: { agencyId, incurredAt: { gte: from, lt: to } }, select: { amount: true, category: true, busId: true, incurredAt: true } }),

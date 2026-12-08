@@ -9,19 +9,14 @@ export const period = z.enum(['today', 'week', 'month']);
 
 export const summaryQuery = z.object({ period: period.default('today') });
 
-// A period, or an explicit range of at most a year
-export const revenueQuery = z
-  .object({
-    period: period.optional(),
-    from: isoDate.optional(),
-    to: isoDate.optional(),
-    groupBy: z.enum(['day', 'route', 'bus']).default('day'),
-  })
-  .refine((q) => q.period || (q.from && q.to), 'Give a period, or both from and to')
-  .refine((q) => !q.from || !q.to || (new Date(q.to) > new Date(q.from) && new Date(q.to).getTime() - new Date(q.from).getTime() <= 366 * 86_400_000), {
-    message: 'to must be after from, at most one year later',
-    path: ['to'],
-  });
+// A period, or an explicit range of at most a year (the pair is checked in the service: query schemas stay
+// plain objects so the API documentation can list their fields)
+export const revenueQuery = z.object({
+  period: period.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  groupBy: z.enum(['day', 'route', 'bus']).default('day'),
+});
 
 export const paymentsQuery = z.object({
   status: z.enum(['PENDING', 'SUCCEEDED', 'FAILED', 'REFUNDED']).optional(),

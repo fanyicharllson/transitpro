@@ -190,6 +190,7 @@ describe('Finance numbers', () => {
     expect(days.reduce((n: number, d: { revenue: number }) => n + d.revenue, 0)).toBe(8250);
     expect(days.reduce((n: number, d: { costs: number }) => n + d.costs, 0)).toBe(4000);
     expect((await as(b.email.accountant).get('/finance/revenue?groupBy=day')).status).toBe(400); // no period, no range
+    expect((await as(b.email.accountant).get(`/finance/revenue?from=${new Date().toISOString()}&to=${new Date(Date.now() - DAY).toISOString()}`)).status).toBe(400);
   });
 
   it('lists payments newest first, phone numbers hidden, cash with its counter', async () => {
