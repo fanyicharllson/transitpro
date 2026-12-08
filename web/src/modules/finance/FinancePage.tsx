@@ -65,6 +65,7 @@ export function FinancePage() {
 
 // "Week of 7 to 13 December · 3 people still have cash to hand in"
 function subtitle(period: FinancePeriod, from: string, to: string, people: number) {
-  const cash = people ? `${people} ${people === 1 ? 'person still has' : 'people still have'} cash to hand in` : 'all cash handed in';
+  const who = people === 1 ? 'person still has' : 'people still have';
+  const cash = people ? `${people} ${who} cash to hand in` : 'all cash handed in';
   return `${periodTitle(period, from, to)} · ${cash}`;
 }
