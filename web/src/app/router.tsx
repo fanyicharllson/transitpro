@@ -4,6 +4,7 @@ import { PublicOnly, RequireUser, isSetup } from './guards';
 import { ADMIN_BOTTOM, ADMIN_NAV, AGENCY_BOTTOM, AGENCY_NAV } from './nav';
 import { LoginPage } from '../modules/auth/LoginPage';
 import { FleetPage } from '../modules/fleet/FleetPage';
+import { LiveTrackingPage } from '../modules/live-tracking/LiveTrackingPage';
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage';
 import { AgencySignupPage } from '../modules/auth/AgencySignupPage';
 import { SettingsPage } from '../modules/auth/SettingsPage';
@@ -65,7 +66,7 @@ export function AppRoutes() {
         <Route path="activity" element={<ActivityPage />} />
         <Route path="trips" element={<ComingSoonPage by="Joy (Booking)" title="Trips & booking" icon="ticket" text="Routes, trips, seat maps and counter ticket sales. Server: Joy (Booking)." />} />
         <Route path="schedule" element={<ComingSoonPage by="Joy (Booking)" title="Schedule" icon="cal" text="The week's departures per route, drivers and buses assigned to each trip." />} />
-        <Route path="live" element={<ComingSoonPage by="Fidel (staff app GPS) + Lead" title="Live tracking" icon="pin" text="Buses and couriers on a map, from the staff app's GPS." />} />
+        <Route path="live" element={<LiveTrackingPage />} />
         <Route path="fleet" element={<FleetPage />} />
         <Route path="staff" element={<RequireUser area="agency">{(me) => <StaffPage me={me} />}</RequireUser>} />
         <Route path="finance" element={<ComingSoonPage by="Sweet (Finance)" title="Finance" icon="wallet" text="Payments, what TransitPro owes your agency, payouts, expenses and the daily cash. Server: Sweet (Finance)." />} />

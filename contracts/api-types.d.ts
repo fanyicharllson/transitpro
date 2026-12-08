@@ -356,6 +356,9 @@ export interface LiveBus {
   lng: number | null;
   lastLocationAt: string | null;
   late: boolean; // on the road after the planned arrival time
+  passengers: number; // tickets PAID or BOARDED
+  seats: number; // capacity of the bus
+  parcels: number; // parcels LOADED or IN_TRANSIT on this trip
 }
 export interface LiveCourier {
   employeeId: string;
@@ -364,6 +367,27 @@ export interface LiveCourier {
   lat: number | null; // last GPS saved with a delivery or refusal (couriers do not stream their position)
   lng: number | null;
   lastSeenAt: string | null;
+  branch: string | null; // "Mvan"
+  delivered: number; // today (Cameroon time)
+  refused: number; // today
+  cashToRemit: number; // cash on delivery collected today, not handed to the branch yet (FCFA)
+}
+
+// GET /fleet/live/couriers/:id                    Screen: Web · Live tracking, panel of the selected courier
+export interface CourierRoute {
+  employeeId: string;
+  name: string;
+  phone: string | null; // for the Call button (managers of the same agency only)
+  branch: string | null;
+  stops: CourierStop[]; // today: done first (by time), then the parcels still to deliver
+}
+export interface CourierStop {
+  trackingCode: string;
+  receiverName: string;
+  place: string | null; // delivery address
+  status: 'DELIVERED' | 'REFUSED' | 'TO_DELIVER';
+  at: string | null; // time of the delivery or refusal
+  note: string | null; // refusal reason
 }
 
 // ─────────────── 5. Finance · Sweet ───────────────

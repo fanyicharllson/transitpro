@@ -1,5 +1,5 @@
 import type { Bus, MaintenanceRecord as MaintenanceRow, Prisma } from '@prisma/client';
-import type { BusDetail, BusRow, FleetStats, FuelLogRow, LiveMap, LocationSaved, MaintenanceRecord, Paginated } from '@contracts/api-types';
+import type { BusDetail, BusRow, CourierRoute, FleetStats, FuelLogRow, LiveMap, LocationSaved, MaintenanceRecord, Paginated } from '@contracts/api-types';
 import { prisma } from '../../lib/prisma';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error';
 import * as finance from '../finance/finance.service';
@@ -348,36 +348,25 @@ export async function saveLocation(tripId: string, input: LocationInput, ctx: St
 
 // ─────────────── Live map ───────────────
 
+const ON_BOARD_TICKET: Prisma.TicketWhereInput = { status: { in: ['PAID', 'BOARDED'] } };
+const ON_BOARD_PARCEL: Prisma.ParcelWhereInput = { status: { in: ['LOADED', 'IN_TRANSIT'] } };
+
 // GET /fleet/live: buses boarding or on the road, couriers out for delivery
 export async function live(agencyId: string, now = new Date()): Promise<LiveMap> {
   const [trips, holders] = await Promise.all([
     prisma.trip.findMany({
       where: { agencyId, status: ON_THE_ROAD },
       include: {
-        bus: { select: { plateNumber: true } },
+        bus: { select: { plateNumber: true, capacity: true } },
         driver: { select: { user: { select: { fullName: true } } } },
         originBranch: { select: { city: true } },
         destinationBranch: { select: { city: true } },
+        _count: { select: { tickets: { where: ON_BOARD_TICKET }, parcels: { where: ON_BOARD_PARCEL } } },
       },
       orderBy: { departureAt: 'asc' },
     }),
     prisma.parcel.groupBy({ by: ['currentHolderId'], where: { agencyId, status: 'OUT_FOR_DELIVERY', currentHolderId: { not: null } }, _count: true }),
   ]);
-
-  const courierIds = holders.map((h) => h.currentHolderId!);
-  const [couriers, lastFixes] = await Promise.all([
-    prisma.employee.findMany({ where: { id: { in: courierIds }, agencyId }, select: { id: true, user: { select: { fullName: true } } } }),
-    // Couriers do not stream their position: the last GPS saved with one of their handovers is the best we have
-    prisma.parcelEvent.findMany({
-      where: { actorId: { in: courierIds }, lat: { not: null }, lng: { not: null } },
-      orderBy: { createdAt: 'desc' },
-      distinct: ['actorId'],
-      select: { actorId: true, lat: true, lng: true, createdAt: true },
-    }),
-  ]);
-  const fixOf = new Map(lastFixes.map((f) => [f.actorId, f]));
-  const countOf = new Map(holders.map((h) => [h.currentHolderId!, h._count]));
-
   return {
     buses: trips.map((t) => ({
       tripId: t.id,
@@ -392,18 +381,83 @@ export async function live(agencyId: string, now = new Date()): Promise<LiveMap>
       lng: t.lastLng,
       lastLocationAt: t.lastLocationAt?.toISOString() ?? null,
       late: t.status === 'DEPARTED' && t.arrivalEta < now,
+      passengers: t._count.tickets,
+      seats: t.bus.capacity,
+      parcels: t._count.parcels,
     })),
-    couriers: couriers.map((c) => {
-      const fix = fixOf.get(c.id);
-      return {
-        employeeId: c.id,
-        name: c.user.fullName,
-        parcelsOut: countOf.get(c.id) ?? 0,
-        lat: fix?.lat ?? null,
-        lng: fix?.lng ?? null,
-        lastSeenAt: fix?.createdAt.toISOString() ?? null,
-      };
+    couriers: await liveCouriers(agencyId, holders, now),
+  };
+}
+
+async function liveCouriers(agencyId: string, holders: { currentHolderId: string | null; _count: number }[], now: Date) {
+  const ids = holders.flatMap((h) => (h.currentHolderId ? [h.currentHolderId] : []));
+  const today = localStart(now, 'day');
+  const [couriers, lastFixes, doneToday, cash] = await Promise.all([
+    prisma.employee.findMany({ where: { id: { in: ids }, agencyId }, select: { id: true, user: { select: { fullName: true } }, branch: { select: { name: true } } } }),
+    // Couriers do not stream their position: the last GPS saved with one of their handovers is the best we have
+    prisma.parcelEvent.findMany({
+      where: { actorId: { in: ids }, lat: { not: null }, lng: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      distinct: ['actorId'],
+      select: { actorId: true, lat: true, lng: true, createdAt: true },
     }),
+    prisma.parcelEvent.groupBy({ by: ['actorId', 'type'], where: { actorId: { in: ids }, type: { in: ['DELIVERED', 'REFUSED'] }, createdAt: { gte: today } }, _count: true }),
+    // Read only: the day's cash belongs to Finance (CashRemittance)
+    prisma.cashRemittance.findMany({ where: { employeeId: { in: ids }, day: { gte: today }, status: 'OPEN' }, select: { employeeId: true, amountDue: true, amountRemitted: true } }),
+  ]);
+  const fixOf = new Map(lastFixes.map((f) => [f.actorId, f]));
+  const outOf = new Map(holders.map((h) => [h.currentHolderId, h._count]));
+  const done = (id: string, type: 'DELIVERED' | 'REFUSED') => doneToday.find((d) => d.actorId === id && d.type === type)?._count ?? 0;
+  const cashOf = (id: string) => cash.filter((c) => c.employeeId === id).reduce((n, c) => n + c.amountDue - c.amountRemitted, 0);
+  return couriers.map((c) => {
+    const fix = fixOf.get(c.id);
+    return {
+      employeeId: c.id,
+      name: c.user.fullName,
+      parcelsOut: outOf.get(c.id) ?? 0,
+      lat: fix?.lat ?? null,
+      lng: fix?.lng ?? null,
+      lastSeenAt: fix?.createdAt.toISOString() ?? null,
+      branch: c.branch?.name ?? null,
+      delivered: done(c.id, 'DELIVERED'),
+      refused: done(c.id, 'REFUSED'),
+      cashToRemit: cashOf(c.id),
+    };
+  });
+}
+
+// GET /fleet/live/couriers/:id: the courier's stops today, for the panel of the live map
+export async function courierRoute(employeeId: string, agencyId: string, now = new Date()): Promise<CourierRoute> {
+  const courier = await prisma.employee.findFirst({
+    where: { id: employeeId, agencyId, user: { role: 'COURIER' } },
+    select: { id: true, user: { select: { fullName: true, phone: true } }, branch: { select: { name: true } } },
+  });
+  if (!courier) throw notFound('Courier');
+  const stop = { select: { trackingCode: true, receiverName: true, deliveryAddress: true } };
+  const [events, pending] = await Promise.all([
+    prisma.parcelEvent.findMany({
+      where: { actorId: courier.id, type: { in: ['DELIVERED', 'REFUSED'] }, createdAt: { gte: localStart(now, 'day') } },
+      include: { parcel: stop },
+      orderBy: { createdAt: 'asc' },
+    }),
+    prisma.parcel.findMany({ where: { agencyId, currentHolderId: courier.id, status: 'OUT_FOR_DELIVERY' }, ...stop, orderBy: { updatedAt: 'asc' } }),
+  ]);
+  return {
+    employeeId: courier.id,
+    name: courier.user.fullName,
+    phone: courier.user.phone,
+    branch: courier.branch?.name ?? null,
+    stops: [
+      ...events.map((e) => ({
+        trackingCode: e.parcel.trackingCode,
+        receiverName: e.parcel.receiverName,
+        place: e.parcel.deliveryAddress,
+        status: e.type as 'DELIVERED' | 'REFUSED',
+        at: e.createdAt.toISOString(),
+        note: e.type === 'REFUSED' ? e.note : null,
+      })),
+      ...pending.map((p) => ({ trackingCode: p.trackingCode, receiverName: p.receiverName, place: p.deliveryAddress, status: 'TO_DELIVER' as const, at: null, note: null })),
+    ],
   };
 }
 
@@ -411,10 +465,11 @@ export async function live(agencyId: string, now = new Date()): Promise<LiveMap>
 
 // Cameroon is UTC+1 all year: "this month" and "this year" start at local midnight
 const CAMEROON_OFFSET_MS = 3_600_000;
-function localStart(now: Date, unit: 'month' | 'year'): Date {
+function localStart(now: Date, unit: 'day' | 'month' | 'year'): Date {
   const local = new Date(now.getTime() + CAMEROON_OFFSET_MS);
-  const month = unit === 'month' ? local.getUTCMonth() : 0;
-  return new Date(Date.UTC(local.getUTCFullYear(), month, 1) - CAMEROON_OFFSET_MS);
+  const month = unit === 'year' ? 0 : local.getUTCMonth();
+  const day = unit === 'day' ? local.getUTCDate() : 1;
+  return new Date(Date.UTC(local.getUTCFullYear(), month, day) - CAMEROON_OFFSET_MS);
 }
 
 // GET /fleet/stats: the counters and the tab numbers of the Fleet page

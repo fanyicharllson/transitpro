@@ -73,3 +73,7 @@ fleetRouter.post('/trips/:tripId/location', requireRole('DRIVER'), validate({ pa
 fleetRouter.get('/live', requireRole('BRANCH_MANAGER', 'FLEET_MANAGER'), async (req, res) => {
   res.json({ data: await fleet.live(agencyIdOf(req)) });
 });
+// The courier's stops today (panel of the live map). Courier of this agency only (404 otherwise).
+fleetRouter.get('/live/couriers/:id', requireRole('BRANCH_MANAGER', 'FLEET_MANAGER'), validate({ params: idParam }), async (req, res) => {
+  res.json({ data: await fleet.courierRoute(String(req.params.id), agencyIdOf(req)) });
+});

@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../../src/lib/prisma';
 import { fuelLitersPer100Km, isServiceDueSoon } from '../../src/modules/fleet/fleet.service';
-import { PASSWORD, arrivedParcel, as, auditLine, buildWorld, type AgencyWorld } from '../world';
+import { PASSWORD, arrivedParcel, as, auditLine, buildWorld, parcelBody, type AgencyWorld } from '../world';
 
 // Finance's recordExpense is built by the Finance module. Here we only check that Fleet calls it, in the same
 // transaction, with the right expense (and that nothing is saved when Finance refuses).
@@ -384,5 +384,45 @@ describe('Fleet page: counters and the panel of one bus', () => {
     expect((await as(a.email.manager).get(`/fleet/buses/${busId}`)).status).toBe(200);
     expect((await as(a.email.driver).get(`/fleet/buses/${busId}`)).status).toBe(403);
     expect((await as(fleetB).get(`/fleet/buses/${busId}`)).status).toBe(404);
+  });
+});
+
+describe('Live map details', () => {
+  it("counts the bus's passengers and parcels, and the courier's day", async () => {
+    const customer = await prisma.user.findFirstOrThrow({ where: { email: 'customer@transitpro.test' } });
+    const ticket = (seatNumber: number, status: 'PAID' | 'BOARDED' | 'CANCELLED') => ({ code: `TK-LIVE-${seatNumber}`, tripId: a.tripId, passengerId: customer.id, passengerName: 'Marie Ekane', seatNumber, status, price: 6000 });
+    await prisma.ticket.createMany({ data: [ticket(1, 'PAID'), ticket(2, 'BOARDED'), ticket(3, 'CANCELLED')] });
+
+    // Three parcels for the courier (delivered, refused, still to deliver) and one parcel on the bus
+    await prisma.trip.update({ where: { id: a.tripId }, data: { status: 'SCHEDULED' } });
+    const home = { homeDelivery: true, deliveryAddress: 'Bastos, rue 1.750' };
+    const parcels = [await arrivedParcel(a, home), await arrivedParcel(a, home), await arrivedParcel(a, home)];
+    for (const p of parcels) await as(a.email.destAgent).post(`/parcels/${p.code}/scan`, { type: 'HANDED_TO_COURIER', courierId: a.courierEmployeeId });
+    const onBus = await as(a.email.agent).post('/parcels', parcelBody(a));
+    await as(a.email.agent).post(`/parcels/${onBus.body.data.parcel.trackingCode}/scan`, { type: 'LOADED', tripId: a.tripId });
+    await prisma.trip.update({ where: { id: a.tripId }, data: { status: 'DEPARTED' } });
+    const delivered = await as(a.email.courier).post(`/parcels/${parcels[0].code}/deliver`, { otp: parcels[0].otp, photoUrl: 'https://example.com/d.jpg', lat: 3.87, lng: 11.52 });
+    expect(delivered.body.data.status).toBe('DELIVERED');
+    expect((await as(a.email.courier).post(`/parcels/${parcels[1].code}/refuse`, { reason: 'Seal broken' })).status).toBe(200);
+    await prisma.cashRemittance.create({ data: { employeeId: a.courierEmployeeId, branchId: a.destination, day: new Date(), amountDue: 8500 } });
+
+    const map = (await as(a.email.manager).get('/fleet/live')).body.data;
+    expect(map.buses.find((x: { tripId: string }) => x.tripId === a.tripId)).toMatchObject({ passengers: 2, seats: 30, parcels: 1 });
+    // One more parcel was already out with this courier (live map test above)
+    expect(map.couriers).toEqual([expect.objectContaining({ employeeId: a.courierEmployeeId, branch: 'Mvan', parcelsOut: 2, delivered: 1, refused: 1, cashToRemit: 8500, lat: 3.87, lng: 11.52 })]);
+
+    const route = await as(fleetA).get(`/fleet/live/couriers/${a.courierEmployeeId}`);
+    expect(route.status).toBe(200);
+    expect(route.body.data).toMatchObject({ employeeId: a.courierEmployeeId, branch: 'Mvan' });
+    expect(route.body.data.stops.map((s: { status: string }) => s.status)).toEqual(['DELIVERED', 'REFUSED', 'TO_DELIVER', 'TO_DELIVER']);
+    expect(route.body.data.stops[0]).toMatchObject({ trackingCode: parcels[0].code, place: 'Bastos, rue 1.750', note: null });
+    expect(route.body.data.stops[1]).toMatchObject({ trackingCode: parcels[1].code, note: 'Seal broken' });
+  });
+
+  it("shows a courier's stops only to managers of the same agency", async () => {
+    const driver = await prisma.employee.findFirstOrThrow({ where: { user: { email: a.email.driver } } });
+    expect((await as(fleetA).get(`/fleet/live/couriers/${driver.id}`)).status).toBe(404); // not a courier
+    expect((await as(fleetB).get(`/fleet/live/couriers/${a.courierEmployeeId}`)).status).toBe(404);
+    expect((await as(a.email.driver).get(`/fleet/live/couriers/${a.courierEmployeeId}`)).status).toBe(403);
   });
 });
