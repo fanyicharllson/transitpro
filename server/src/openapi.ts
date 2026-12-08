@@ -92,6 +92,8 @@ const SUMMARY: Record<string, string> = {
   'POST /hr/invites/{id}/cancel': 'Cancel an invitation',
   'GET /hr/employees': 'Staff of the agency',
   'GET /fleet/buses': 'Buses of the agency (next service first)',
+  'GET /fleet/stats': 'Fleet counters: buses per status, trips blocked, services due, fuel this month',
+  'GET /fleet/buses/{id}': 'One bus: open maintenance, trips blocked, spent this year, fuel fills, history',
   'POST /fleet/buses': 'Add a bus',
   'PATCH /fleet/buses/{id}': 'Update a bus (details, next service, active / out of service)',
   'GET /fleet/buses/{id}/maintenance': 'Maintenance history of a bus',

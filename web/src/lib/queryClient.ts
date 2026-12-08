@@ -42,4 +42,7 @@ export const keys = {
   payoutAgencies: ['admin', 'payouts', 'agencies'] as const,
   payoutHistory: (filters: object) => ['admin', 'payouts', 'history', filters] as const,
   buses: (filters?: object) => (filters ? (['fleet', 'buses', filters] as const) : (['fleet', 'buses'] as const)),
+  fleet: ['fleet'] as const, // everything of the Fleet page: refreshed together after a change
+  fleetStats: ['fleet', 'stats'] as const,
+  bus: (id: string) => ['fleet', 'bus', id] as const,
 };

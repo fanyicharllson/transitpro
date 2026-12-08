@@ -305,6 +305,29 @@ export interface FuelLogRow {
   odometerKm: number;
   filledAt: string;
   recordedBy: string; // employee name
+  byDriver: boolean; // shown as "Jean Fotso (driver)"
+}
+
+// GET /fleet/stats                                Screen: Web · Fleet counters and tabs
+export interface FleetStats {
+  total: number;
+  active: number;
+  inMaintenance: number;
+  outOfService: number;
+  tripsBlocked: number; // upcoming trips on buses in maintenance: not on sale
+  serviceDue: number; // next service in the next 7 days, overdue included
+  serviceOverdue: number;
+  fuelThisMonth: { cost: number; litersPer100Km: number | null }; // cost in FCFA; average of the buses' fuel use
+}
+
+// GET /fleet/buses/:id                            Screen: Web · Fleet, panel of the selected bus
+export interface BusDetail {
+  bus: BusRow;
+  openMaintenance: MaintenanceRecord | null;
+  tripsBlocked: number; // upcoming trips not on sale (0 when the bus is ACTIVE)
+  spentThisYear: number; // fuel + maintenance expenses of this bus since 1 January (FCFA)
+  fuelFills: FuelLogRow[]; // newest first, the last 8
+  maintenance: MaintenanceRecord[]; // newest first, the last 10
 }
 
 // POST /fleet/trips/:tripId/location { lat, lng }   Screen: Staff · Driver "Start trip · share location"
