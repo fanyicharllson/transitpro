@@ -99,6 +99,7 @@ const SUMMARY: Record<string, string> = {
   'GET /finance/remittances': 'Cash each person must hand in (the day, and older open days)',
   'GET /finance/remittances/mine': 'My cash to hand in (staff app)',
   'POST /finance/remittances/{id}/close': 'Branch manager closes a day of cash: SETTLED or SHORT',
+  'GET /finance/reports/{kind}': 'A monthly report as a PDF: monthly, cash, buses, parcels or staff',
   'GET /fleet/buses': 'Buses of the agency (next service first)',
   'GET /fleet/stats': 'Fleet counters: buses per status, trips blocked, services due, fuel this month',
   'GET /fleet/buses/{id}': 'One bus: open maintenance, trips blocked, spent this year, fuel fills, history',

@@ -52,6 +52,14 @@ export const closeRemittanceSchema = z.object({
 
 export const idParam = z.object({ id: z.string().trim().min(1).max(40) });
 
+// GET /finance/reports/:kind?month=2026-11&branchId=&download=1
+export const reportParams = z.object({ kind: z.enum(['monthly', 'cash', 'buses', 'parcels', 'staff']) });
+export const reportQuery = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a month like 2026-11'),
+  branchId: z.string().trim().min(1).max(40).optional(),
+  download: z.enum(['1']).optional(), // 1 = save the file; otherwise the browser shows it
+});
+
 export type RevenueQuery = z.infer<typeof revenueQuery>;
 export type PaymentsQuery = z.infer<typeof paymentsQuery>;
 export type ExpensesQuery = z.infer<typeof expensesQuery>;

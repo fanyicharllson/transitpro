@@ -8,6 +8,8 @@ import {
   createExpenseSchema,
   expensesQuery,
   idParam,
+  reportParams,
+  reportQuery,
   paymentsQuery,
   remittancesQuery,
   revenueQuery,
@@ -15,6 +17,7 @@ import {
 } from './finance.schemas';
 import * as finance from './finance.service';
 import * as reports from './finance.reports';
+import { reportPdf } from './finance.monthly';
 
 // Owner: Ngwese Fidel (Finance & Reporting), after Sweet.
 // Screens: web Finance page, dashboard KPIs and revenue chart, courier "Cash to remit".
@@ -63,3 +66,13 @@ financeRouter.post(
     res.json({ data: await finance.closeRemittance(String(req.params.id), req.body, ctx(req)) });
   },
 );
+
+// Web · Reports: a real PDF made on the server (monthly, cash, buses, parcels, staff) for one month
+financeRouter.get('/reports/:kind', requireRole('ACCOUNTANT', 'BRANCH_MANAGER', 'FLEET_MANAGER'), validate({ params: reportParams, query: reportQuery }), audit('finance.report', (req) => `${req.params.kind} ${String(req.query.month)}`), async (req, res) => {
+  const q = req.query as unknown as z.infer<typeof reportQuery>;
+  const { kind } = req.params as z.infer<typeof reportParams>;
+  const { pdf, fileName } = await reportPdf(kind, q.month, agencyIdOf(req), q.branchId);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${q.download ? 'attachment' : 'inline'}; filename="${fileName}"`);
+  res.send(pdf);
+});

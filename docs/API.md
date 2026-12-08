@@ -276,6 +276,8 @@ Periods are in Cameroon time (UTC+1): `today`, `week` (from Monday), `month`. Re
 | GET | `/finance/remittances/mine` | COURIER, COUNTER_AGENT, DRIVER, BRANCH_MANAGER | `MyCash`: cash in hand, what was collected, days handed in | Courier "Cash to remit" | ✅ |
 | POST | `/finance/remittances/:id/close` | BRANCH_MANAGER **only** (the owner is refused too), of that branch | `{ amountCounted, note? }` → `RemittanceRow`. SETTLED when the count covers the amount due, SHORT otherwise (note required). A closed day never changes (409); cash taken later opens a new day | Web · Finance "Close the day" | ✅ |
 
+| GET | `/finance/reports/:kind?month=YYYY-MM&branchId=&download=1` | ACCOUNTANT, BRANCH_MANAGER, FLEET_MANAGER | A **PDF made on the server** (PDFKit) for one month: `monthly` (revenue, fuel + repairs, TransitPro fees, cash short, routes, parcels, cash handed in), `cash`, `buses`, `parcels` (with claims), `staff`. A branch filters the cash, parcels and staff. Shown in the browser, or saved with `download=1` | Web · Reports | ✅ |
+
 How cash is counted: `payments.create(tx, { ..., takenBy: { employeeId, branchId } })` adds every cash payment to the seller's day (`finance.recordCashTaken`, one `CashEntry` per amount). Cash on delivery given back on a refusal is taken off (`refundEscrowForParcel(tx, parcelId, returnedBy)`).
 
 Service functions other modules call (`finance.service.ts`): `holdInEscrow`, `releaseEscrowForParcel`, `refundEscrowForParcel` (built by the Lead), `recordExpense`, `recordCashTaken`. Taking money is in **Payments** above.
