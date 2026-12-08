@@ -176,6 +176,7 @@ function toPaymentRow(p: Prisma.PaymentGetPayload<{ include: typeof paymentInclu
     SUBSCRIPTION: 'TransitPro subscription',
   };
   const branch = p.cashEntries[0]?.remittance.branch.name;
+  const cash = branch ? `${branch} counter` : 'Cash';
   return {
     id: p.id,
     purpose: p.purpose,
@@ -183,7 +184,7 @@ function toPaymentRow(p: Prisma.PaymentGetPayload<{ include: typeof paymentInclu
     status: p.status,
     amount: p.amount,
     label: labels[p.purpose],
-    detail: p.method === 'CASH' ? (branch ? `${branch} counter` : 'Cash') : maskPhone(p.payerPhone),
+    detail: p.method === 'CASH' ? cash : maskPhone(p.payerPhone),
     at: (p.settledAt ?? p.createdAt).toISOString(),
   };
 }
