@@ -16,7 +16,13 @@ const ROLE: Partial<Record<ExpenseRow['recordedByRole'], string>> = { DRIVER: 'd
 // "Repair · CE 482 AB front brakes" / "Office · printer paper"
 function expenseTitle(e: ExpenseRow) {
   if (e.source === 'FINANCE') return e.description;
-  return `${CATEGORY[e.category].label} · ${e.busPlate ? `${e.busPlate} ` : ''}${e.description}`;
+  return [`${CATEGORY[e.category].label} ·`, e.busPlate, e.description].filter(Boolean).join(' ');
+}
+
+// "Jean Fotso (driver)"
+function recordedBy(e: ExpenseRow) {
+  const role = ROLE[e.recordedByRole];
+  return role ? `${e.recordedBy} (${role})` : e.recordedBy;
 }
 
 export function ExpensesCard({ period }: Readonly<{ period: FinancePeriod }>) {
@@ -24,7 +30,10 @@ export function ExpensesCard({ period }: Readonly<{ period: FinancePeriod }>) {
   const [page, setPage] = useState(1);
   const list = useExpenses(period, category, page);
   const t = list.data?.totals;
-  const tab = (c: ExpenseCategory | undefined, label: string) => ({ value: c, label: t ? `${label} · ${short(c ? t[c] : t.ALL)}` : label });
+  const tab = (c: ExpenseCategory | undefined, label: string) => {
+    if (!t) return { value: c, label };
+    return { value: c, label: `${label} · ${short(c ? t[c] : t.ALL)}` };
+  };
   const noun = PERIODS.find((p) => p.value === period)!.label.toLowerCase();
   return (
     <Panel title="Expenses" label="Expenses" actions={t && <span className="text-sm font-bold text-ink">{short(t.ALL)} FCFA {noun}</span>}>
@@ -49,7 +58,7 @@ export function ExpensesCard({ period }: Readonly<{ period: FinancePeriod }>) {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-bold text-ink">{expenseTitle(e)}</span>
               <span className="block truncate text-xs text-muted">
-                {[shortDay(e.incurredAt), SOURCE[e.source], `${e.recordedBy}${ROLE[e.recordedByRole] ? ` (${ROLE[e.recordedByRole]})` : ''}`].filter(Boolean).join(' · ')}
+                {[shortDay(e.incurredAt), SOURCE[e.source], recordedBy(e)].filter(Boolean).join(' · ')}
               </span>
             </span>
             <span className="shrink-0 text-sm font-bold tabular-nums text-ink">{amount(e.amount)}</span>
