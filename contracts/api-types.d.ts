@@ -425,29 +425,111 @@ export interface CourierStop {
   note: string | null; // refusal reason
 }
 
-// ─────────────── 5. Finance · Sweet ───────────────
+// ─────────────── 5. Finance & Reporting · Ngwese Fidel ───────────────
+// Periods are in Cameroon time (UTC+1): today, this week (from Monday), this month.
 
-// GET /finance/summary?date=                      Screen: Web · Dashboard KPI cards
+export type FinancePeriod = 'today' | 'week' | 'month';
+export type ExpenseCategory = 'FUEL' | 'MAINTENANCE' | 'SALARY' | 'OTHER';
+
+// GET /finance/summary?period=today|week|month    Screen: Web · Finance cards, Dashboard KPI cards
 export interface FinanceSummary {
-  date: string;
-  revenueToday: number;
-  ticketsSold: number;
+  period: FinancePeriod;
+  from: string; // start of the period
+  to: string; // end of the period (exclusive)
+  revenue: number; // tickets + parcel fees paid (cash on delivery belongs to the sender: not revenue)
   ticketRevenue: number;
   parcelRevenue: number;
-  cashToRemit: number;
-  changeVsLastWeekPercent: number; // +12
+  ticketsSold: number;
+  changeVsPreviousPercent: number | null; // revenue vs the period before (+12); null when that one was 0
+  expenses: { total: number; fuel: number; maintenance: number; salary: number; other: number };
+  margin: number; // revenue - expenses
+  marginPercent: number | null;
+  platformFees: number; // TransitPro's commission on the period's payments
+  cashToHandIn: { amount: number; people: number }; // days still OPEN (any date)
 }
 
-// GET /finance/remittances                        Screen: Courier "Cash to remit", Web · Finance
+// GET /finance/revenue?period=  or  ?from=&to=, &groupBy=day|route|bus
+// Screen: Web · Finance "Revenue this week" and "By route", Reports
+export interface RevenueReport {
+  from: string;
+  to: string;
+  groupBy: 'day' | 'route' | 'bus';
+  rows: RevenueRow[];
+}
+export interface RevenueRow {
+  key: string; // "2026-12-07", a route id or a bus id
+  label: string; // "Mon", "Douala → Yaoundé", "LT 214 CE"
+  ticketRevenue: number;
+  parcelRevenue: number;
+  revenue: number;
+  costs: number; // day: every expense of the day. route / bus: fuel + repairs of the buses
+  margin: number;
+  marginPercent: number | null;
+  trips: number; // trips that left (route, bus); 0 for days
+}
+
+// GET /finance/payments?status=&method=&purpose=&page=&limit=   Screen: Web · Finance "Latest payments"
+export interface PaymentRow {
+  id: string;
+  purpose: 'TICKET' | 'PARCEL_FEE' | 'COD_COLLECTION' | 'SUBSCRIPTION';
+  method: PaymentMethod;
+  status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED';
+  amount: number;
+  label: string; // "Ticket · Douala → Yaoundé · seat 14", "Parcel fee · TP-DOU-7K2Q9"
+  detail: string; // Mobile Money: "677 •• •• 90" (hidden digits); cash: "Akwa counter"
+  at: string;
+}
+
+// GET /finance/expenses?period=&category=&page=&limit=   Screen: Web · Finance "Expenses"
+export interface ExpenseRow {
+  id: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  busPlate: string | null;
+  source: 'FLEET' | 'HR' | 'FINANCE'; // "from Fleet"
+  recordedBy: string;
+  recordedByRole: Role;
+  incurredAt: string;
+}
+export interface ExpenseList extends Paginated<ExpenseRow> {
+  totals: Record<ExpenseCategory | 'ALL', number>; // the tab numbers, for the whole period
+}
+// POST /finance/expenses { amount, description, incurredAt? } → ExpenseRow (category OTHER: office, road toll...)
+
+// GET /finance/remittances?day=YYYY-MM-DD           Screen: Web · Finance "Cash to hand in today"
+// A branch manager sees their branch, the accountant and the owner every branch, a courier only their own rows.
+export interface RemittanceDay {
+  day: string;
+  branch: string | null; // the branch manager's branch
+  open: { amount: number; people: number };
+  rows: RemittanceRow[]; // the day's rows, and older days still OPEN
+}
 export interface RemittanceRow {
   id: string;
+  employeeId: string;
   employeeName: string;
   role: Role;
+  jobTitle: string;
   branchName: string;
-  day: string;
+  day: string; // "2026-12-07"
   amountDue: number;
   amountRemitted: number;
   status: 'OPEN' | 'SETTLED' | 'SHORT';
+  breakdown: { tickets: number; parcelFees: number; cashOnDelivery: number };
+  note: string | null;
+  closedBy: string | null;
+  closedAt: string | null;
+}
+// POST /finance/remittances/:id/close { amountCounted, note? } → RemittanceRow
+// Branch manager of that branch only. SETTLED when the count covers the amount due, SHORT (note required) otherwise.
+
+// GET /finance/remittances/mine                       Screen: Staff app · Courier "Cash to remit"
+export interface MyCash {
+  inHand: number; // open days, not handed in yet
+  branch: string | null; // where to hand it in
+  collected: { label: string; trackingCode: string | null; at: string; amount: number }[]; // open days, newest first
+  handedIn: { day: string; amountDue: number; amountRemitted: number; status: 'SETTLED' | 'SHORT' }[]; // last 10 closed days
 }
 
 // ─────────────── Payments · Lead (cash, MTN MoMo, Orange Money via Notch Pay) ───────────────

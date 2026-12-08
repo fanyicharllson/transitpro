@@ -261,15 +261,21 @@ Each message goes only to who may know it (TransitPro team / that agency's staff
 the page re-reads the details through the normal API. Own limit (60 connections / 15 min / IP), other websites refused (403),
 max 5 per user, the account is re-checked every 30 s. Web: `web/src/lib/realtime.ts`. Mobile apps can poll instead.
 
-## 5. Finance & Reporting · Sweet
+## 5. Finance & Reporting · Ngwese Fidel
+
+Periods are in Cameroon time (UTC+1): `today`, `week` (from Monday), `month`. Revenue = tickets + parcel fees paid; cash on delivery belongs to the sender.
 
 | Method | Path | Who | Purpose | Screen | Status |
 |---|---|---|---|---|---|
-| GET | `/finance/summary` | ACCOUNTANT, BRANCH_MANAGER | Revenue today, tickets vs parcels, cash to remit | Dashboard KPI cards | 🧱 |
-| GET | `/finance/revenue?from=&to=&groupBy=day\|route\|bus` | ACCOUNTANT, BRANCH_MANAGER | Revenue chart | Dashboard chart, Web · Finance | 🧱 |
-| GET | `/finance/payments` | ACCOUNTANT | Payments | Web · Finance | 🧱 |
-| GET/POST | `/finance/expenses` | ACCOUNTANT | Expenses | Web · Finance | 🧱 |
-| GET | `/finance/remittances` | ACCOUNTANT, BRANCH_MANAGER, COURIER | Cash each person must hand in | Courier "Cash to remit", Web | 🧱 |
-| POST | `/finance/remittances/:id/close` | BRANCH_MANAGER | SETTLED or SHORT | Web · Finance | 🧱 |
+| GET | `/finance/summary?period=today\|week\|month` | ACCOUNTANT, BRANCH_MANAGER | `FinanceSummary`: revenue (tickets / parcels), change vs the period before, expenses per category, margin, TransitPro fees, cash still to hand in | Web · Finance cards, Dashboard KPI cards | ✅ |
+| GET | `/finance/revenue?period=` or `?from=&to=`, `&groupBy=day\|route\|bus` | ACCOUNTANT, BRANCH_MANAGER | `RevenueReport`: revenue and costs per day, route or bus. A bus's fuel and repairs are shared between its routes by trips driven | Web · Finance chart and "By route", Reports | ✅ |
+| GET | `/finance/payments?status=&method=&purpose=&page=&limit=` | ACCOUNTANT, BRANCH_MANAGER | `Paginated<PaymentRow>`, newest first. Phone numbers hidden (`677 •• •• 90`), cash shows its counter | Web · Finance "Latest payments" | ✅ |
+| GET | `/finance/expenses?period=&category=&page=&limit=` | ACCOUNTANT, BRANCH_MANAGER | `ExpenseList`: expenses with their source (Fleet, HR, Finance) and the total per category | Web · Finance "Expenses" | ✅ |
+| POST | `/finance/expenses` | ACCOUNTANT, BRANCH_MANAGER | `{ amount, description, incurredAt? }` → `ExpenseRow` (category OTHER: office, road toll...). Fuel and repairs come from Fleet, salaries from HR | Web · Finance "Record expense" | ✅ |
+| GET | `/finance/remittances?day=YYYY-MM-DD` | ACCOUNTANT, BRANCH_MANAGER (+ COURIER, COUNTER_AGENT, DRIVER: their own) | `RemittanceDay`: cash each person must hand in that day (tickets / parcel fees / cash on delivery), and older days still OPEN | Web · Finance "Cash to hand in today" | ✅ |
+| GET | `/finance/remittances/mine` | COURIER, COUNTER_AGENT, DRIVER, BRANCH_MANAGER | `MyCash`: cash in hand, what was collected, days handed in | Courier "Cash to remit" | ✅ |
+| POST | `/finance/remittances/:id/close` | BRANCH_MANAGER **only** (the owner is refused too), of that branch | `{ amountCounted, note? }` → `RemittanceRow`. SETTLED when the count covers the amount due, SHORT otherwise (note required). A closed day never changes (409); cash taken later opens a new day | Web · Finance "Close the day" | ✅ |
 
-Service functions other modules call (`finance.service.ts`): `holdInEscrow`, `releaseEscrowForParcel`, `refundEscrowForParcel` (built by the Lead), `recordExpense`. Taking money is in **Payments** above.
+How cash is counted: `payments.create(tx, { ..., takenBy: { employeeId, branchId } })` adds every cash payment to the seller's day (`finance.recordCashTaken`, one `CashEntry` per amount). Cash on delivery given back on a refusal is taken off (`refundEscrowForParcel(tx, parcelId, returnedBy)`).
+
+Service functions other modules call (`finance.service.ts`): `holdInEscrow`, `releaseEscrowForParcel`, `refundEscrowForParcel` (built by the Lead), `recordExpense`, `recordCashTaken`. Taking money is in **Payments** above.

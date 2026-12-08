@@ -595,8 +595,9 @@ model Payment {
   parcel        Parcel?        @relation("ParcelPayments", fields: [parcelId], references: [id])
   createdAt     DateTime       @default(now())
 
-  ticket Ticket?
-  escrow Escrow?
+  ticket      Ticket?
+  escrow      Escrow?
+  cashEntries CashEntry[]
 
   @@index([status, provider])
 }
@@ -684,4 +685,25 @@ model CashRemittance {
   closedById     String?
   closedBy       Employee?        @relation("RemittanceClosedBy", fields: [closedById], references: [id])
   closedAt       DateTime?
+  // Why the cash counted differs from the amount due (required for SHORT)
+  note           String?
+
+  entries CashEntry[]
+
+  @@index([employeeId, day])
+}
+
+// One cash amount taken (or given back) by a staff member: the detail behind CashRemittance.amountDue.
+// Written by finance.recordCashTaken / recordCashReturned inside the seller's transaction. Never updated.
+model CashEntry {
+  id           String         @id @default(cuid())
+  remittanceId String
+  remittance   CashRemittance @relation(fields: [remittanceId], references: [id])
+  paymentId    String
+  payment      Payment        @relation(fields: [paymentId], references: [id])
+  purpose      PaymentPurpose
+  amount       Int // negative when the cash is given back (cash on delivery of a refused parcel)
+  createdAt    DateTime       @default(now())
+
+  @@index([remittanceId])
 }

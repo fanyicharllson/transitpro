@@ -167,18 +167,25 @@ export const maintenanceRecord: MaintenanceRecord = {
 
 // ── Finance ──
 export const financeSummary: FinanceSummary = {
-  date: '2026-11-02',
-  revenueToday: 2840000,
-  ticketsSold: 412,
-  ticketRevenue: 2310000,
-  parcelRevenue: 530000,
-  cashToRemit: 310000,
-  changeVsLastWeekPercent: 12,
+  period: 'week',
+  from: '2026-12-06T23:00:00.000Z',
+  to: '2026-12-13T23:00:00.000Z',
+  revenue: 16900000,
+  ticketRevenue: 13100000,
+  parcelRevenue: 3800000,
+  ticketsSold: 2140,
+  changeVsPreviousPercent: 12,
+  expenses: { total: 4100000, fuel: 2200000, maintenance: 1400000, salary: 0, other: 500000 },
+  margin: 12800000,
+  marginPercent: 76,
+  platformFees: 1690000,
+  cashToHandIn: { amount: 310500, people: 3 },
 };
 
 export const remittances: RemittanceRow[] = [
-  { id: 'rem_1', employeeName: 'Rita Fon', role: 'COURIER', branchName: 'Mvan', day: '2026-11-02', amountDue: 12000, amountRemitted: 0, status: 'OPEN' },
-  { id: 'rem_2', employeeName: 'Carine Ndoumbe', role: 'COUNTER_AGENT', branchName: 'Akwa', day: '2026-11-02', amountDue: 298000, amountRemitted: 298000, status: 'SETTLED' },
+  { id: 'rem_1', employeeId: 'emp_carine', employeeName: 'Carine Ndoumbe', role: 'COUNTER_AGENT', jobTitle: 'Counter agent', branchName: 'Akwa', day: '2026-12-07', amountDue: 145000, amountRemitted: 0, status: 'OPEN', breakdown: { tickets: 96000, parcelFees: 49000, cashOnDelivery: 0 }, note: null, closedBy: null, closedAt: null },
+  { id: 'rem_2', employeeId: 'emp_bernard', employeeName: 'Bernard Atangana', role: 'COURIER', jobTitle: 'Courier', branchName: 'Mvan', day: '2026-12-07', amountDue: 67000, amountRemitted: 0, status: 'OPEN', breakdown: { tickets: 0, parcelFees: 0, cashOnDelivery: 67000 }, note: null, closedBy: null, closedAt: null },
+  { id: 'rem_3', employeeId: 'emp_alice', employeeName: 'Alice Ngo', role: 'BRANCH_MANAGER', jobTitle: 'Branch manager', branchName: 'Akwa', day: '2026-12-07', amountDue: 22000, amountRemitted: 22000, status: 'SETTLED', breakdown: { tickets: 22000, parcelFees: 0, cashOnDelivery: 0 }, note: null, closedBy: 'Alice Ngo', closedAt: '2026-12-07T17:40:00.000Z' },
 ];
 
 // ── Parcels ──

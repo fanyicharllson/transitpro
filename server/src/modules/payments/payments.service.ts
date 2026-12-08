@@ -5,6 +5,7 @@ import { prisma } from '../../lib/prisma';
 import { HttpError, notFound } from '../../lib/http-error';
 import { ProviderError, chargeMobileMoney, getTransaction, notchpayEnabled, type ProviderStatus } from '../../lib/notchpay';
 import { publish } from '../../lib/realtime';
+import * as finance from '../finance/finance.service';
 
 // Owner: Lead (Fanyi Charllson). Every payment of the platform goes through here.
 //
@@ -42,6 +43,8 @@ export interface CreatePaymentInput {
   payerPhone?: string; // required for Mobile Money
   payerId?: string;
   parcelId?: string;
+  // Cash: the staff member who takes the money. It is added to the cash they hand in today (Finance).
+  takenBy?: finance.CashHolder;
 }
 
 // Mobile Money needs the Notch Pay keys; cash always works
@@ -69,7 +72,8 @@ export async function create(tx: Tx, input: CreatePaymentInput): Promise<Payment
       payerPhone: input.payerPhone,
     },
   });
-  // Cash is settled in the same transaction as the ticket / parcel
+  // Cash is settled in the same transaction as the ticket / parcel, and counted in the seller's day
+  if (cash && input.takenBy) await finance.recordCashTaken(tx, input.takenBy, payment);
   if (cash) await handlers.get(input.purpose)?.(tx, payment, true);
   return payment;
 }

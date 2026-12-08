@@ -280,6 +280,7 @@ export async function registerParcel(input: RegisterParcelInput, ctx: StaffConte
         commissionRate: agency.commissionRate,
         payerPhone: input.paymentMethod === 'CASH' ? undefined : (input.payerPhone ?? input.senderPhone),
         parcelId: parcel.id,
+        takenBy: { employeeId: staff.id, branchId: originBranchId },
       });
       return { parcelId: parcel.id, paymentId: payment.id, code };
     });
@@ -318,6 +319,7 @@ export async function payFee(
       commissionRate: agency.commissionRate,
       payerPhone: input.method === 'CASH' ? undefined : (input.payerPhone ?? p.senderPhone),
       parcelId: p.id,
+      takenBy: { employeeId: staff.id, branchId: p.originBranchId },
     }),
   );
   await payments.start(payment.id, `TransitPro parcel ${p.trackingCode}`, p.senderName);
@@ -624,6 +626,7 @@ export async function payCashOnDelivery(
       commissionRate: 0, // this money belongs to the sender, TransitPro keeps nothing of it
       payerPhone: input.method === 'CASH' ? undefined : (input.payerPhone ?? p.receiverPhone),
       parcelId: p.id,
+      takenBy: { employeeId: staff.id, branchId: p.destinationBranchId },
     }),
   );
   await payments.start(payment.id, `Cash on delivery, parcel ${p.trackingCode}`, p.receiverName);
@@ -735,7 +738,7 @@ export async function refuse(idOrCode: string, reason: string, ctx: StaffContext
       data: { parcelId: p.id, type: 'REFUSED', actorId: staff.id, branchId: staff.role === 'COURIER' ? null : p.destinationBranchId, note: reason },
     });
     await tx.parcelClaim.create({ data: { parcelId: p.id, openedById: staff.userId, reason, status: 'OPEN' } });
-    await finance.refundEscrowForParcel(tx, p.id);
+    await finance.refundEscrowForParcel(tx, p.id, { employeeId: staff.id, branchId: p.destinationBranchId });
   });
   return reload(p.id);
 }
