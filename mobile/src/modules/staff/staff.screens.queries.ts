@@ -1,9 +1,9 @@
 // Query hooks for Passengers, On the road, My trips, Cash, Profile and Invite. Every hook calls the real server.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
-import type { InvitePreview, Me, SessionResponse } from '@contracts/api-types';
+import type { InvitePreview, Me, MyCash, SessionResponse } from '@contracts/api-types';
 import { authKeys } from '@/modules/auth/auth.queries';
-import type { CourierCash, DriverTrip, StaffStats, TripManifest, TripStop } from './staff.types';
+import type { DriverTrip, StaffStats, TripManifest, TripStop } from './staff.types';
 import { bookingApi, staffKeys } from './staff.queries';
 
 const MANIFEST_REFRESH_MS = 20_000; // the counter agent can board people too
@@ -27,11 +27,11 @@ export function tripStops(trip: DriverTrip): TripStop[] {
   ];
 }
 
-// Courier · Cash to remit. No endpoint yet (Finance): null = "not available yet".
+// Courier · Cash to remit: GET /finance/remittances/mine (cash in hand, collected, days handed in)
 export function useCourierCash() {
-  return useQuery<CourierCash | null, ApiError>({
-    queryKey: ['staff', 'courier', 'cash'],
-    queryFn: () => Promise.resolve(null),
+  return useQuery<MyCash, ApiError>({
+    queryKey: staffKeys.courierCash,
+    queryFn: () => api<MyCash>('/finance/remittances/mine'),
   });
 }
 

@@ -45,6 +45,7 @@ function useParcelAction<V>(code: string, send: (v: V) => Promise<ParcelDetail>)
       qc.setQueryData(deliveryKeys.parcel(code), p);
       qc.invalidateQueries({ queryKey: staffKeys.myParcels });
       qc.invalidateQueries({ queryKey: staffKeys.courierDay });
+      qc.invalidateQueries({ queryKey: staffKeys.courierCash }); // cash on delivery taken or given back
     },
   });
 }
