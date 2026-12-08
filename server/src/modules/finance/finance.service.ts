@@ -168,7 +168,10 @@ const expenseInclude = {
 } satisfies Prisma.ExpenseInclude;
 
 function toExpenseRow(e: Prisma.ExpenseGetPayload<{ include: typeof expenseInclude }>): ExpenseRow {
-  const source = e.category === 'SALARY' ? 'HR' : e.busId ? 'FLEET' : 'FINANCE';
+  // Salaries come from HR, bus costs from Fleet, the rest was recorded on the Finance page
+  let source: ExpenseRow['source'] = 'FINANCE';
+  if (e.category === 'SALARY') source = 'HR';
+  else if (e.busId) source = 'FLEET';
   return {
     id: e.id,
     category: e.category,
