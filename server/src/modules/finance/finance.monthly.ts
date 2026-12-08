@@ -113,9 +113,11 @@ async function monthly(doc: Doc, s: Scope) {
   const [m, c, p, routes] = await Promise.all([money(s), cash(s), parcels(s), revenue({ from: s.from.toISOString(), to: s.to.toISOString(), groupBy: 'route' }, s.agencyId)]);
   const prevName = new Date(s.prevFrom.getTime() + OFFSET).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
   const change = m.previous ? Math.round(((m.revenue - m.previous) / m.previous) * 100) : null;
+  const sign = change !== null && change > 0 ? '+' : '';
+  const revenueNote = change === null ? `no sale in ${prevName}` : `${sign}${change}% vs ${prevName}`;
   header(doc, s.agencyLine, `Monthly report · ${s.monthName}`, made(s));
   kpis(doc, [
-    { label: 'Revenue', value: short(m.revenue), note: change === null ? `no sale in ${prevName}` : `${change > 0 ? '+' : ''}${change}% vs ${prevName}`, tone: change !== null && change < 0 ? 'red' : 'green' },
+    { label: 'Revenue', value: short(m.revenue), note: revenueNote, tone: change !== null && change < 0 ? 'red' : 'green' },
     { label: 'Fuel + repairs', value: short(m.fuelAndRepairs), note: `${pct(m.fuelAndRepairs, m.revenue)} of revenue` },
     { label: 'TransitPro fees', value: short(m.fees), note: 'on every sale' },
     { label: 'Cash short', value: fcfa(c.shortAmount), note: `${c.shortDays} days out of ${c.closed}`, tone: c.shortAmount ? 'red' : 'green' },

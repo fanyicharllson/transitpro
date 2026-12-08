@@ -12,11 +12,12 @@ const GREEN = '#146c43';
 const M = 48; // page margin
 
 export type Doc = PDFKit.PDFDocument;
-export type Tone = 'red' | 'green' | undefined;
-const color = (tone: Tone) => (tone === 'red' ? RED : tone === 'green' ? GREEN : INK);
+export type Tone = 'red' | 'green';
+const TONE_COLOR: Record<Tone, string> = { red: RED, green: GREEN };
+const color = (tone?: Tone) => (tone ? TONE_COLOR[tone] : INK);
 
 // Helvetica has no arrow: "Douala → Yaoundé" is printed "Douala - Yaoundé"
-export const pdfText = (s: string) => [...s.replace(/→/g, '-')].filter((ch) => (ch.codePointAt(0) ?? 0) <= 0xff || ch === '•').join('');
+export const pdfText = (s: string) => [...s.replaceAll('→', '-')].filter((ch) => (ch.codePointAt(0) ?? 0) <= 0xff || ch === '•').join('');
 
 export function newDoc(title: string): Doc {
   return new PDFDocument({ size: 'A4', margin: M, bufferPages: true, info: { Title: title, Author: 'TransitPro' } });
@@ -64,7 +65,7 @@ export interface Column {
 }
 
 // A table with a header rule; the last row can be a bold total. Long tables continue on the next page.
-export function table(doc: Doc, columns: Column[], rows: { cells: string[]; tone?: Tone[]; bold?: boolean }[], x = M, w = width(doc)) {
+export function table(doc: Doc, columns: Column[], rows: { cells: string[]; tone?: (Tone | undefined)[]; bold?: boolean }[], x = M, w = width(doc)) {
   const total = columns.reduce((n, c) => n + c.width, 0);
   const widths = columns.map((c) => (c.width / total) * w);
   const drawHeader = () => {
