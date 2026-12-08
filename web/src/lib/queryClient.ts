@@ -46,5 +46,6 @@ export const keys = {
   fleetStats: ['fleet', 'stats'] as const,
   bus: (id: string) => ['fleet', 'bus', id] as const,
   live: ['fleet', 'live'] as const,
+  finance: ['finance'] as const, // everything of the Finance page: refreshed together after a change
   courierRoute: (id: string) => ['fleet', 'live', 'courier', id] as const,
 };
