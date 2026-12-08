@@ -16,6 +16,8 @@ import type {
   Paginated,
   ParcelTracking,
   RemittanceRow,
+  ScheduleTrip,
+  ScheduleWeek,
   SeatMap,
   Ticket,
   TripSearchResult,
@@ -193,5 +195,75 @@ export const parcelTracking: ParcelTracking = {
     { type: 'LOADED', city: 'Douala', at: '2026-11-02T07:00:00.000Z' },
     { type: 'ARRIVED', city: 'Yaoundé', at: '2026-11-02T11:10:00.000Z' },
     { type: 'HANDED_TO_COURIER', city: 'Yaoundé', at: '2026-11-02T12:05:00.000Z' },
+  ],
+};
+
+// ── Schedule (Web · Schedule, week of 7 to 13 December 2026, from Douala · Akwa) ──
+const bus = (id: string, plateNumber: string, capacity: number, status: ScheduleTrip['bus']['status'] = 'ACTIVE') => ({ id, plateNumber, capacity, status });
+const lt214 = bus('bus_lt214', 'LT 214 CE', 70);
+const ce077 = bus('bus_ce077', 'CE 077 PL', 70);
+const ce118 = bus('bus_ce118', 'CE 118 KD', 70);
+const lt903 = bus('bus_lt903', 'LT 903 AA', 30, 'IN_MAINTENANCE');
+const lt551 = bus('bus_lt551', 'LT 551 BT', 70);
+const lt330 = bus('bus_lt330', 'LT 330 MN', 70);
+const jean = { id: 'emp_jean', name: 'Jean Fotso' };
+const paul = { id: 'emp_paul', name: 'Paul Mbarga' };
+const serge = { id: 'emp_serge', name: 'Serge Nono' };
+// "Mon 7, 06:00" in Douala (UTC+1) → ISO
+const at = (day: number, hhmm: string, plusMinutes = 0) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return new Date(Date.UTC(2026, 11, day, h - 1, m + plusMinutes)).toISOString();
+};
+// One departure of a route: [id, day of December, time, bus, driver, seats sold, parcels loaded]
+type Departure = [string, number, string, ScheduleTrip['bus'], ScheduleTrip['driver'], number, number?];
+const trips = (route: { minutes: number; arrivalBranch: string; price: number }, list: Departure[]): ScheduleTrip[] =>
+  list.map(([id, day, time, b, driver, seatsSold, parcelsLoaded = 0]) => ({
+    id, departureAt: at(day, time), arrivalEta: at(day, time, route.minutes), arrivalBranch: route.arrivalBranch, bus: b, driver, price: route.price, seatsSold, parcelsLoaded, status: 'SCHEDULED',
+  }));
+
+export const scheduleWeek: ScheduleWeek = {
+  weekStart: '2026-12-07',
+  branch: { id: 'br_akwa', name: 'Akwa', city: 'Douala' },
+  routes: [
+    {
+      id: 'rt_yde', originCity: 'Douala', destinationCity: 'Yaoundé', durationMinutes: 240, basePrice: 6000,
+      trips: trips({ minutes: 240, arrivalBranch: 'Mvan', price: 6000 }, [
+        ['tr_1', 7, '06:00', lt214, paul, 70, 21],
+        ['tr_2', 7, '12:00', ce077, jean, 41, 8],
+        ['tr_3', 8, '06:00', lt214, paul, 65, 15],
+        ['tr_4', 10, '08:00', lt330, jean, 58, 12],
+        ['tr_5', 10, '12:00', ce077, null, 22],
+        ['tr_6', 12, '06:00', lt214, paul, 34, 5],
+      ]),
+    },
+    {
+      id: 'rt_baf', originCity: 'Douala', destinationCity: 'Bafoussam', durationMinutes: 300, basePrice: 7000,
+      trips: trips({ minutes: 300, arrivalBranch: 'Bafoussam', price: 7000 }, [
+        ['tr_7', 7, '08:00', ce118, serge, 62, 9],
+        ['tr_8', 8, '08:00', ce118, serge, 43, 4],
+        ['tr_9', 11, '08:00', ce118, serge, 20],
+      ]),
+    },
+    {
+      id: 'rt_kri', originCity: 'Douala', destinationCity: 'Kribi', durationMinutes: 180, basePrice: 5000,
+      trips: trips({ minutes: 180, arrivalBranch: 'Kribi', price: 5000 }, [
+        ['tr_10', 7, '09:30', lt903, jean, 18, 6],
+        ['tr_11', 9, '09:30', lt903, jean, 11],
+        ['tr_12', 11, '09:30', lt903, jean, 7],
+      ]),
+    },
+    {
+      id: 'rt_bam', originCity: 'Douala', destinationCity: 'Bamenda', durationMinutes: 420, basePrice: 9000,
+      trips: trips({ minutes: 420, arrivalBranch: 'Bamenda', price: 9000 }, [
+        ['tr_13', 7, '15:00', lt551, serge, 29, 3],
+        ['tr_14', 9, '15:00', lt551, null, 14],
+      ]),
+    },
+  ],
+  attention: [
+    { kind: 'BUS_IN_MAINTENANCE', message: 'LT 903 AA has 3 Kribi trips this week: give them another bus', tripIds: ['tr_10', 'tr_11', 'tr_12'] },
+    { kind: 'NO_DRIVER', message: 'Thu 12:00 to Yaoundé and Wed 15:00 to Bamenda', tripIds: ['tr_5', 'tr_14'] },
+    { kind: 'LICENCE_EXPIRES', message: 'Serge Nono: driving licence ends on 18 Dec', tripIds: [] },
+    { kind: 'SERVICE_DUE', message: 'LT 551 BT service on Wed 9 Dec, it drives Wed 15:00', tripIds: ['tr_14'] },
   ],
 };

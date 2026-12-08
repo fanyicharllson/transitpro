@@ -203,6 +203,41 @@ export interface Ticket {
   payment: { method: PaymentMethod; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED' };
 }
 
+// GET /booking/schedule?week=2026-12-07          Screen: Web · Schedule (week grid)
+// PROPOSED by Fleet (Fidel) for the Schedule page: Booking builds it. Until then the page shows contracts/mocks.ts.
+// The departures of the user's branch for one week (Monday to Sunday, Douala time), per route.
+export interface ScheduleWeek {
+  weekStart: string; // "2026-12-07", a Monday
+  branch: { id: string; name: string; city: string } | null; // null for an owner: every branch
+  routes: ScheduleRoute[];
+  attention: ScheduleAlert[]; // "Needs attention"
+}
+export interface ScheduleRoute {
+  id: string;
+  originCity: string;
+  destinationCity: string;
+  durationMinutes: number;
+  basePrice: number;
+  trips: ScheduleTrip[]; // this week, by departure time
+}
+export interface ScheduleTrip {
+  id: string;
+  departureAt: string;
+  arrivalEta: string;
+  arrivalBranch: string; // "Mvan"
+  bus: { id: string; plateNumber: string; capacity: number; status: 'ACTIVE' | 'IN_MAINTENANCE' | 'OUT_OF_SERVICE' };
+  driver: { id: string; name: string } | null; // null = "No driver yet"
+  price: number;
+  seatsSold: number;
+  parcelsLoaded: number;
+  status: 'SCHEDULED' | 'BOARDING' | 'DEPARTED' | 'ARRIVED' | 'CANCELLED';
+}
+export interface ScheduleAlert {
+  kind: 'BUS_IN_MAINTENANCE' | 'NO_DRIVER' | 'LICENCE_EXPIRES' | 'SERVICE_DUE';
+  message: string; // "LT 903 AA has 3 Kribi trips this week: give them another bus"
+  tripIds: string[]; // trips concerned (may be empty)
+}
+
 // ─────────────── 4. HR · Joy ───────────────
 
 // GET /hr/employees → Paginated<EmployeeRow>      Screen: Web · Staff
