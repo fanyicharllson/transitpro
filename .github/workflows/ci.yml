@@ -126,14 +126,24 @@ jobs:
           curl -fsS -X POST "$API_HOOK" -o /dev/null
           if [ -n "$WEB_HOOK" ]; then curl -fsS -X POST "$WEB_HOOK" -o /dev/null; fi
           echo "done=yes" >> "$GITHUB_OUTPUT"
-      - name: Wait until the new version answers
+      - uses: actions/checkout@v5
+        if: steps.hook.outputs.done == 'yes'
+        with:
+          fetch-depth: 0
+      - name: Wait until this version (or a newer one) answers
         if: steps.hook.outputs.done == 'yes'
         env:
           API_URL: ${{ vars.API_URL }}
+          API_HOOK: ${{ secrets.DEPLOY_HOOK_API }}
         run: |
           if [ -z "$API_URL" ]; then echo "::warning::Set the variable API_URL to check the deployment"; exit 0; fi
+          # The host deploys the newest commit of main: a later merge may go live in place of this one, that counts too.
+          # A deploy asked while the host is busy can be dropped: ask again once, after 6 minutes.
           for i in $(seq 1 60); do
-            if curl -fsS --max-time 20 "$API_URL/api/v1/health/ready" | grep -q "$GITHUB_SHA"; then echo "Online: $GITHUB_SHA"; exit 0; fi
+            live=$(curl -fsS --max-time 20 "$API_URL/api/v1/health/ready" | grep -o '"version":"[0-9a-f]*"' | cut -d'"' -f4 || true)
+            [ -n "$live" ] && ! git cat-file -e "$live^{commit}" 2>/dev/null && git fetch -q origin main
+            if [ -n "$live" ] && git cat-file -e "$live^{commit}" 2>/dev/null && git merge-base --is-ancestor "$GITHUB_SHA" "$live"; then echo "Online: $live (contains $GITHUB_SHA)"; exit 0; fi
+            if [ "$i" = 24 ]; then echo "Not online yet (live: ${live:-none}), asking the host again"; curl -fsS -X POST "$API_HOOK" -o /dev/null; fi
             sleep 15
           done
-          echo "::error::The new version did not come online"; exit 1
+          echo "::error::The new version did not come online (live: ${live:-none})"; exit 1
