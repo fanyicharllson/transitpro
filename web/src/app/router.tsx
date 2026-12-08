@@ -6,6 +6,7 @@ import { LoginPage } from '../modules/auth/LoginPage';
 import { FinancePage } from '../modules/finance/FinancePage';
 import { FleetPage } from '../modules/fleet/FleetPage';
 import { LiveTrackingPage } from '../modules/live-tracking/LiveTrackingPage';
+import { ReportsPage } from '../modules/reports/ReportsPage';
 import { SchedulePage } from '../modules/schedule/SchedulePage';
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage';
 import { AgencySignupPage } from '../modules/auth/AgencySignupPage';
@@ -73,7 +74,7 @@ export function AppRoutes() {
         <Route path="staff" element={<RequireUser area="agency">{(me) => <StaffPage me={me} />}</RequireUser>} />
         <Route path="finance" element={<FinancePage />} />
         <Route path="messages" element={<ComingSoonPage by="to assign" title="Messages" icon="chat" text="Messages between branches, drivers and customers." />} />
-        <Route path="reports" element={<ComingSoonPage by="Sweet (Finance)" title="Reports" icon="chart" text="Daily and monthly reports: tickets, parcels, fuel and cash per branch." />} />
+        <Route path="reports" element={<ReportsPage />} />
         <Route path="support" element={<ComingSoonPage by="to assign" title="Support" icon="help" text="Help articles and a direct line to the TransitPro team." />} />
         <Route path="settings" element={<RequireUser area="agency">{(me) => <SettingsPage me={me} />}</RequireUser>} />
       </Route>
