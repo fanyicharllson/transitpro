@@ -41,6 +41,9 @@
   --color-map: #eef1f6;           /* map background */
   --color-map-road: #dce2ec;
   --color-map-route: #c3cce0;
+  --color-mtn: #ffcc00;           /* payment method badges: MTN Mobile Money */
+  --color-mtn-ink: #3b2f00;
+  --color-orange-money: #ff7900;  /* Orange Money */
 }
 
 /* Dark mode: same names, darker grounds, lighter text. Switched by data-theme on <html> (lib/theme.ts). */
@@ -80,6 +83,9 @@
   --color-map: #0f1729;
   --color-map-road: #1c2740;
   --color-map-route: #3a4866;
+  --color-mtn: #e0b400;
+  --color-mtn-ink: #1f1800;
+  --color-orange-money: #e56d00;
 }
 
 @layer base {
