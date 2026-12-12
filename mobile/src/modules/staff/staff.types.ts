@@ -95,13 +95,6 @@ export interface TripStop {
 }
 
 // Courier · Cash to remit. No endpoint yet (Finance will add one).
-export interface CourierCash {
-  inHand: number; // FCFA
-  remitBefore: string; // "19:00"
-  collected: { receiverName: string; trackingCode: string; at: string; amount: number }[];
-  remitted: { date: string; amount: number; status: 'RECEIVED' | 'PENDING' }[];
-}
-
 // Staff · Profile stat cards. No endpoint yet.
 export interface StaffStats {
   items: { label: string; value: string }[];

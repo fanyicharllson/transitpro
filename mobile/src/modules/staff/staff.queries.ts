@@ -4,7 +4,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { api, ApiError } from '@/lib/api';
-import type { MaintenanceRecord, ParcelDetail, ParcelListItem } from '@contracts/api-types';
+import type { MaintenanceRecord, MyCash, ParcelDetail, ParcelListItem } from '@contracts/api-types';
 import type {
   BoardingCheck,
   BoardingResult,
@@ -22,6 +22,7 @@ export const staffKeys = {
   myParcels: ['staff', 'parcels', 'mine'] as const,
   stop: (code: string) => ['staff', 'parcels', 'stop', code] as const,
   courierDay: ['staff', 'courier', 'day'] as const,
+  courierCash: ['staff', 'courier', 'cash'] as const,
 };
 
 // A Booking endpoint that does not exist yet answers 501 (stub) or 404 "No route": show one clear sentence
@@ -120,12 +121,12 @@ export function useStopDetails(codes: string[]) {
   });
 }
 
-// Courier · Today stat tiles (Delivered, Refused, Cash to remit). No endpoint yet:
-// the tiles show "–" until the Lead / Finance add one.
+// Courier · Today stat tiles. Cash to remit comes from Finance (GET /finance/remittances/mine);
+// Delivered and Refused have no endpoint for the courier yet: they show "–".
 export function useCourierDay() {
   return useQuery<CourierDay, ApiError>({
     queryKey: staffKeys.courierDay,
-    queryFn: () => Promise.resolve({ delivered: null, refused: null, cashToRemit: null }),
+    queryFn: async () => ({ delivered: null, refused: null, cashToRemit: (await api<MyCash>('/finance/remittances/mine')).inHand }),
   });
 }
 
