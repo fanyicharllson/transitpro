@@ -13,11 +13,11 @@ TransitPro is a SaaS for intercity bus agencies in Cameroon. Five modules share 
 
 | # | Module | Server folder | Writes the server code | Draws the UML |
 |---|---|---|---|---|
-| 1 | Booking & Ticketing | `server/src/modules/booking` | Joy | Adrien Tello |
-| 2 | Fleet & Maintenance | `server/src/modules/fleet` | Sweet | Ngwese Fidel |
+| 1 | Booking & Ticketing | `server/src/modules/booking` | Ngwese Fidel (from 12 Dec, after Joy) | Adrien Tello |
+| 2 | Fleet & Maintenance | `server/src/modules/fleet` | Ngwese Fidel | Ngwese Fidel |
 | 3 | Parcel & Courier | `server/src/modules/parcels` | Fanyi Charllson (Lead) | Fanyi Charllson |
 | 4 | Human Resources | `server/src/modules/hr` | Joy | Joy |
-| 5 | Finance & Reporting | `server/src/modules/finance` | Sweet | Sweet |
+| 5 | Finance & Reporting | `server/src/modules/finance` | Ngwese Fidel (after Sweet) | Sweet |
 | – | Auth, agencies (SaaS), shared code | `server/src/modules/auth`, `agencies`, `lib`, `middleware` | Lead | – |
 
 Interfaces: **web/** Lead (Adrien and Fidel join after mobile) · **mobile/** Adrien (customer screens) and Fidel (staff screens).
