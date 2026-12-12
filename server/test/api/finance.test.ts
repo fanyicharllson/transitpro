@@ -1,7 +1,9 @@
+import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { app } from '../../src/app';
 import { prisma } from '../../src/lib/prisma';
-import { recordExpense } from '../../src/modules/finance/finance.service';
-import { arrivedParcel, as, auditLine, buildWorld, parcelBody, type AgencyWorld } from '../world';
+import { dayKey, recordExpense } from '../../src/modules/finance/finance.service';
+import { arrivedParcel, as, auditLine, buildWorld, login, parcelBody, type AgencyWorld } from '../world';
 
 let a: AgencyWorld, b: AgencyWorld;
 let fleetA: string;
@@ -221,5 +223,43 @@ describe('Finance numbers', () => {
     for (const bad of [{ amount: 10.5, description: 'Paper' }, { amount: 0, description: 'Paper' }, { amount: 500, description: 'x' }, { amount: 500, description: 'Paper', incurredAt: new Date(Date.now() + 2 * DAY).toISOString() }])
       expect((await as(b.email.accountant).post('/finance/expenses', bad)).status).toBe(400);
     expect((await as(b.email.courier).post('/finance/expenses', { amount: 500, description: 'Paper' })).status).toBe(403);
+  });
+});
+
+// ─────────────── Monthly reports (real PDFs) ───────────────
+
+describe('Monthly reports', () => {
+  const thisMonth = dayKey(new Date()).slice(0, 7);
+  const pdf = async (email: string, path: string) =>
+    request(app)
+      .get(`/api/v1/finance/reports/${path}`)
+      .set('Cookie', await login(email))
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+
+  it('makes each report as a PDF, shown or downloaded', async () => {
+    for (const kind of ['monthly', 'cash', 'buses', 'parcels', 'staff']) {
+      const r = await pdf(a.email.accountant, `${kind}?month=${thisMonth}`);
+      expect(r.status).toBe(200);
+      expect(r.headers['content-type']).toBe('application/pdf');
+      expect(r.headers['content-disposition']).toBe(`inline; filename="transitpro-${kind}-${thisMonth}.pdf"`);
+      expect((r.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    }
+    const download = await pdf(a.email.manager, `monthly?month=${thisMonth}&branchId=${a.origin}&download=1`);
+    expect(download.headers['content-disposition']).toMatch(/^attachment;/);
+    expect(await auditLine({ action: 'finance.report', agencyId: a.id })).toBeTruthy();
+  });
+
+  it('refuses a month not started, a wrong month or kind, another agency’s branch and the wrong people', async () => {
+    const next = new Date(Date.now() + 40 * 86_400_000);
+    expect((await pdf(a.email.accountant, `monthly?month=${dayKey(next).slice(0, 7)}`)).status).toBe(400);
+    expect((await pdf(a.email.accountant, 'monthly?month=2026-13')).status).toBe(400);
+    expect((await pdf(a.email.accountant, `salaries?month=${thisMonth}`)).status).toBe(400);
+    expect((await pdf(a.email.accountant, `monthly?month=${thisMonth}&branchId=${b.origin}`)).status).toBe(404);
+    for (const who of [a.email.courier, a.email.driver, a.email.agent]) expect((await pdf(who, `monthly?month=${thisMonth}`)).status).toBe(403);
   });
 });
