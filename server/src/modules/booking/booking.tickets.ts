@@ -1,5 +1,6 @@
 import { Prisma, type Role } from '@prisma/client';
-import type { Ticket } from '@contracts/api-types';
+import PDFDocument from 'pdfkit';
+import type { BoardingResult, Ticket, TripReview } from '@contracts/api-types';
 import { prisma } from '../../lib/prisma';
 import { ticketCode } from '../../lib/codes';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error';
@@ -199,4 +200,159 @@ export async function myTickets(userId: string): Promise<Ticket[]> {
   const upcoming = tickets.filter((t) => t.trip.departureAt.getTime() >= now).reverse();
   const past = tickets.filter((t) => t.trip.departureAt.getTime() < now);
   return [...upcoming, ...past].map(toTicket);
+}
+
+export async function cancelTicket(id: string, who: Buyer): Promise<Ticket> {
+  const where: Prisma.TicketWhereInput = isCounter(who)
+    ? { id, trip: { agencyId: who.agencyId ?? '' } }
+    : { id, passengerId: who.userId };
+  const ticket = await prisma.ticket.findFirst({ where, include: ticketInclude });
+  if (!ticket) throw notFound('Ticket');
+  if (ticket.status === 'BOARDED' || ticket.status === 'REFUNDED') throw conflict('A ticket that has boarded or was already refunded cannot be cancelled');
+  if (ticket.status === 'CANCELLED') throw conflict('This ticket is already cancelled');
+  if (ticket.trip.departureAt <= new Date()) throw conflict('The trip has already departed: this ticket can no longer be cancelled');
+
+  await prisma.$transaction(async (tx) => {
+    const seat = ticket.seatNumber;
+    await tx.ticket.update({
+      where: { id: ticket.id },
+      data: {
+        status: 'CANCELLED',
+        seatNumber: null,
+        releasedSeat: seat,
+      },
+    });
+    if (ticket.payment?.status === 'SUCCEEDED') {
+      await tx.payment.update({ where: { id: ticket.payment.id }, data: { status: 'REFUNDED', settledAt: new Date() } });
+    } else if (ticket.payment?.status === 'PENDING') {
+      await tx.payment.update({
+        where: { id: ticket.payment.id },
+        data: { status: 'FAILED', settledAt: new Date(), failureReason: 'CANCELED' },
+      });
+    }
+  });
+  return toTicket(await prisma.ticket.findUniqueOrThrow({ where: { id }, include: ticketInclude }));
+}
+
+export async function reviewTrip(input: { tripId: string; overall: number; onTime?: number; comfort?: number; parcels?: number; staff?: number; comment?: string }, userId: string): Promise<TripReview> {
+  const ticket = await prisma.ticket.findFirst({
+    where: { passengerId: userId, tripId: input.tripId, status: { in: ['BOARDED', 'PAID'] } },
+    include: { trip: { select: { status: true } } },
+  });
+  if (!ticket) throw forbidden('You can only review a trip you travelled on');
+  if (ticket.trip.status !== 'ARRIVED') throw conflict('You can review this trip after it has arrived');
+
+  try {
+    const review = await prisma.review.create({
+      data: {
+        agencyId: (await prisma.trip.findUniqueOrThrow({ where: { id: input.tripId }, select: { agencyId: true } })).agencyId,
+        userId,
+        tripId: input.tripId,
+        overall: input.overall,
+        onTime: input.onTime,
+        comfort: input.comfort,
+        parcels: input.parcels,
+        staff: input.staff,
+        comment: input.comment,
+      },
+    });
+    return {
+      id: review.id,
+      tripId: review.tripId ?? input.tripId,
+      overall: review.overall,
+      onTime: review.onTime,
+      comfort: review.comfort,
+      parcels: review.parcels,
+      staff: review.staff,
+      comment: review.comment,
+      createdAt: review.createdAt.toISOString(),
+    };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw conflict('You have already reviewed this trip');
+    throw error;
+  }
+}
+
+export async function boardTicket(code: string, tripId: string, ctx: { agencyId: string; employeeId: string; role: Role }): Promise<BoardingResult> {
+  const ticket = await prisma.ticket.findFirst({
+    where: { code, trip: { agencyId: ctx.agencyId } },
+    include: { trip: { include: { driver: true } }, payment: true },
+  });
+  if (!ticket) throw notFound('Ticket');
+  if (ticket.tripId !== tripId) return { ok: false, reason: 'WRONG_TRIP', message: 'This ticket belongs to another trip' };
+  if (ticket.status === 'CANCELLED' || ticket.status === 'REFUNDED') return { ok: false, reason: 'CANCELLED', message: 'This ticket was cancelled', seatNumber: ticket.releasedSeat ?? undefined };
+  if (ticket.status === 'BOARDED') {
+    return {
+      ok: false,
+      reason: 'ALREADY_BOARDED',
+      message: 'This ticket is already boarded',
+      boardedAt: ticket.boardedAt?.toISOString(),
+      seatNumber: ticket.seatNumber ?? undefined,
+    };
+  }
+  if (ticket.status !== 'PAID') return { ok: false, reason: 'NOT_PAID', message: 'This ticket is not paid', seatNumber: ticket.seatNumber ?? undefined };
+  if (ctx.role === 'DRIVER' && ticket.trip.driverId !== ctx.employeeId) throw forbidden('This is not your trip');
+  if (ctx.role === 'COUNTER_AGENT') {
+    const staff = await prisma.employee.findFirst({ where: { id: ctx.employeeId, agencyId: ctx.agencyId }, select: { branchId: true } });
+    if (!staff?.branchId || staff.branchId !== ticket.trip.originBranchId) throw forbidden('Boarding is handled by the departure branch');
+  }
+  if (ticket.trip.status === 'DEPARTED') return { ok: false, reason: 'TRIP_DEPARTED', message: 'The trip has already departed' };
+  if (ticket.trip.status !== 'BOARDING') return { ok: false, reason: 'TRIP_NOT_BOARDING', message: 'Boarding has not started for this trip' };
+  if (ticket.trip.departureAt.getTime() - Date.now() < BOARDING_CLOSES_MIN * 60_000) return { ok: false, reason: 'BOARDING_CLOSED', message: 'Boarding is closed' };
+
+  const boardedAt = new Date();
+  const boarded = await prisma.ticket.updateMany({
+    where: { id: ticket.id, status: 'PAID' },
+    data: { status: 'BOARDED', boardedAt },
+  });
+  if (boarded.count !== 1) throw conflict('This ticket changed in the meantime');
+  const [sold, onBoard] = await Promise.all([
+    prisma.ticket.count({ where: { tripId: tripId, status: { in: ['PAID', 'BOARDED'] } } }),
+    prisma.ticket.count({ where: { tripId: tripId, status: 'BOARDED' } }),
+  ]);
+  return {
+    ok: true,
+    ticketCode: ticket.code,
+    passengerName: ticket.passengerName,
+    seatNumber: ticket.seatNumber!,
+    boardedAt: boardedAt.toISOString(),
+    passengers: { boarded: onBoard, sold },
+  };
+}
+
+export async function ticketPdf(id: string, who: Buyer): Promise<Buffer> {
+  const where: Prisma.TicketWhereInput = isCounter(who)
+    ? { id, trip: { agencyId: who.agencyId ?? '' } }
+    : { id, passengerId: who.userId };
+  const ticket = await prisma.ticket.findFirst({ where, include: ticketInclude });
+  if (!ticket) throw notFound('Ticket');
+  if (ticket.status !== 'PAID' && ticket.status !== 'BOARDED') throw conflict('A PDF is available only for a paid ticket');
+
+  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `TransitPro ticket ${ticket.code}`, Author: 'TransitPro' } });
+  const chunks: Buffer[] = [];
+  const finished = new Promise<Buffer>((resolve, reject) => {
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+
+  doc.font('Helvetica-Bold').fontSize(24).fillColor('#0e1726').text('Transit', { continued: true }).fillColor('#1e4fd8').text('Pro');
+  doc.moveDown();
+  doc.font('Helvetica-Bold').fontSize(18).fillColor('#0e1726').text('Electronic ticket');
+  doc.moveDown();
+  doc.font('Helvetica').fontSize(11).fillColor('#5b6576');
+  doc.text(`Ticket: ${ticket.code}`);
+  doc.text(`Passenger: ${ticket.passengerName}`);
+  doc.text(`Agency: ${ticket.trip.agency.name}`);
+  doc.text(`Route: ${ticket.trip.originBranch.city} - ${ticket.trip.destinationBranch.city}`);
+  doc.text(`Departure: ${ticket.trip.departureAt.toLocaleString('en-GB', { timeZone: 'Africa/Douala' })}`);
+  doc.text(`Seat: ${ticket.seatNumber ?? ticket.releasedSeat}`);
+  doc.text(`Bus: ${ticket.trip.bus.plateNumber}`);
+  doc.text(`Status: ${ticket.status}`);
+  doc.moveDown();
+  doc.font('Helvetica-Bold').fontSize(12).fillColor('#0e1726').text(`Paid: ${ticket.price + ticket.bookingFee} FCFA`);
+  doc.moveDown();
+  doc.font('Helvetica').fontSize(9).fillColor('#5b6576').text('Present this ticket and your identity document at boarding.');
+  doc.end();
+  return finished;
 }

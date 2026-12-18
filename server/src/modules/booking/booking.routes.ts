@@ -2,9 +2,8 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { agencyIdOf, employeeIdOf, requireAuth, requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { notImplemented } from '../../lib/http-error';
 import { audit } from '../../lib/audit';
-import { bookTicketSchema, createRouteSchema, createTripSchema, idParam, scheduleQuery, searchQuery, tripListQuery, tripStatusSchema } from './booking.schemas';
+import { boardTicketSchema, bookTicketSchema, codeParam, createRouteSchema, createTripSchema, idParam, reviewTripSchema, scheduleQuery, searchQuery, tripListQuery, tripStatusSchema } from './booking.schemas';
 import * as booking from './booking.service';
 import * as tickets from './booking.tickets';
 
@@ -43,20 +42,26 @@ bookingRouter.post('/tickets', requireRole('CUSTOMER', 'COUNTER_AGENT', 'BRANCH_
 bookingRouter.get('/tickets/mine', requireRole('CUSTOMER'), async (req, res) => {
   res.json({ data: await tickets.myTickets(req.user!.id) });
 });
+bookingRouter.get('/tickets/:id/pdf', requireRole('CUSTOMER', 'COUNTER_AGENT', 'BRANCH_MANAGER'), validate({ params: idParam }), async (req, res) => {
+  const pdf = await tickets.ticketPdf(String(req.params.id), buyer(req));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'inline; filename="transitpro-ticket.pdf"');
+  res.send(pdf);
+});
 // The Pay screen asks until the ticket is PAID (a waiting Mobile Money payment is checked with Notch Pay)
 bookingRouter.get('/tickets/:id', requireRole('CUSTOMER', 'COUNTER_AGENT', 'BRANCH_MANAGER', 'DRIVER'), validate({ params: idParam }), async (req, res) => {
   res.json({ data: await tickets.getTicket(String(req.params.id), buyer(req)) });
 });
-bookingRouter.post('/tickets/:id/cancel', async () => {
-  throw notImplemented('Cancel a ticket');
+bookingRouter.post('/tickets/:id/cancel', requireRole('CUSTOMER', 'COUNTER_AGENT', 'BRANCH_MANAGER'), validate({ params: idParam }), audit('booking.ticket_cancel'), async (req, res) => {
+  res.json({ data: await tickets.cancelTicket(String(req.params.id), buyer(req)) });
 });
-bookingRouter.post('/reviews', async () => {
-  throw notImplemented('Rate a completed trip');
+bookingRouter.post('/reviews', requireRole('CUSTOMER'), validate({ body: reviewTripSchema }), audit('booking.trip_review'), async (req, res) => {
+  res.status(201).json({ data: await tickets.reviewTrip(req.body, req.user!.id) });
 });
 
 // Staff (driver / conductor app)
-bookingRouter.post('/tickets/:code/board', requireRole('DRIVER', 'COUNTER_AGENT'), async () => {
-  throw notImplemented('Scan a ticket at boarding');
+bookingRouter.post('/tickets/:code/board', requireRole('DRIVER', 'COUNTER_AGENT'), validate({ params: codeParam, body: boardTicketSchema }), audit('booking.ticket_board'), async (req, res) => {
+  res.json({ data: await tickets.boardTicket(String(req.params.code), req.body.tripId, staff(req)) });
 });
 
 // Staff app: the driver's trips (before /trips/:id routes)

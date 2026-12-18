@@ -352,4 +352,104 @@ describe('Book and pay', () => {
     expect((await as(b.email.agent).get(`/booking/tickets/${otherTicket.id}`)).status).toBe(404);
     expect((await as(a.email.agent).get('/booking/tickets/mine')).status).toBe(403);
   });
+
+  it('cancels and refunds a paid ticket, releases the seat, and offers a PDF', async () => {
+    const sold = await as(a.email.agent).post('/booking/tickets', momo(27, { paymentMethod: 'CASH', payerPhone: undefined, passengerName: 'PDF Passenger' }));
+    expect(sold.status).toBe(201);
+    const ticketId = sold.body.data.id as string;
+    const cancelled = await as(a.email.agent).post(`/booking/tickets/${ticketId}/cancel`);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.data).toMatchObject({ status: 'CANCELLED', seatNumber: 27, payment: { status: 'REFUNDED' } });
+    expect((await as(null).get(`/booking/trips/${open}/seats`)).body.data.seats[26].taken).toBe(false);
+    const pdf = await as(a.email.agent).get(`/booking/tickets/${ticketId}/pdf`);
+    expect(pdf.status).toBe(409);
+  });
+
+  it('expires an old Mobile Money payment and frees the seat', async () => {
+    const sold = await as(customer).post('/booking/tickets', momo(28));
+    expect(sold.status).toBe(201);
+    await prisma.payment.update({
+      where: { id: (await prisma.ticket.findUniqueOrThrow({ where: { id: sold.body.data.id }, select: { paymentId: true } })).paymentId! },
+      data: { createdAt: new Date(Date.now() - 30 * 60_000), providerRef: null },
+    });
+    const checked = await as(customer).get(`/booking/tickets/${sold.body.data.id}`);
+    expect(checked.body.data).toMatchObject({ status: 'CANCELLED', payment: { status: 'FAILED' } });
+  });
+});
+
+describe('Reviews and boarding', () => {
+  let ticketId: string;
+  let ticketCode: string;
+  let boardingTripId: string;
+
+  beforeAll(async () => {
+    const trip = await prisma.trip.create({
+      data: {
+        agencyId: a.id,
+        routeId: routeA,
+        busId: await newBus(a, { capacity: 30 }),
+        driverId: driverA,
+        originBranchId: a.origin,
+        destinationBranchId: a.destination,
+        departureAt: new Date(Date.now() + 30 * 60_000),
+        arrivalEta: new Date(Date.now() + 5 * 60 * 60_000),
+        price: 6000,
+        status: 'BOARDING',
+      },
+    });
+    boardingTripId = trip.id;
+    const customer = await prisma.user.findFirstOrThrow({ where: { email: 'customer@transitpro.test' } });
+    const ticket = await prisma.ticket.create({
+      data: {
+        code: 'TK-BOARD1',
+        tripId: trip.id,
+        passengerId: customer.id,
+        passengerName: customer.fullName,
+        seatNumber: 12,
+        status: 'PAID',
+        price: 6000,
+        payment: {
+          create: {
+            agencyId: a.id,
+            purpose: 'TICKET',
+            method: 'CASH',
+            amount: 6000,
+            platformFee: 600,
+            status: 'SUCCEEDED',
+            settledAt: new Date(),
+            payerId: customer.id,
+          },
+        },
+      },
+    });
+    ticketId = ticket.id;
+    ticketCode = ticket.code;
+  });
+
+  it('boards a paid ticket, prevents duplicate boarding, and returns passenger counts', async () => {
+    const result = await as(a.email.driver).post(`/booking/tickets/${ticketCode}/board`, { tripId: boardingTripId });
+    expect(result.status).toBe(200);
+    expect(result.body.data).toMatchObject({ ok: true, passengerName: 'Marie Ekane', seatNumber: 12, passengers: { boarded: 1, sold: 1 } });
+    const duplicate = await as(a.email.driver).post(`/booking/tickets/${ticketCode}/board`, { tripId: boardingTripId });
+    expect(duplicate.body.data).toMatchObject({ ok: false, reason: 'ALREADY_BOARDED' });
+    const pdf = await as('customer@transitpro.test').get(`/booking/tickets/${ticketId}/pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toMatch(/application\/pdf/);
+  });
+
+  it('rates an arrived trip once', async () => {
+    await prisma.trip.update({ where: { id: boardingTripId }, data: { status: 'ARRIVED' } });
+    const review = await as('customer@transitpro.test').post('/booking/reviews', {
+      tripId: boardingTripId,
+      overall: 5,
+      onTime: 5,
+      comfort: 4,
+      parcels: 5,
+      staff: 5,
+      comment: 'Excellent trip',
+    });
+    expect(review.status).toBe(201);
+    expect(review.body.data).toMatchObject({ tripId: boardingTripId, overall: 5, comment: 'Excellent trip' });
+    expect((await as('customer@transitpro.test').post('/booking/reviews', { tripId: boardingTripId, overall: 4 })).status).toBe(409);
+  });
 });

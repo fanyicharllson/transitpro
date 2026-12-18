@@ -63,6 +63,17 @@ export const bookTicketSchema = z.object({
 });
 
 export const idParam = z.object({ id });
+export const codeParam = z.object({ code: z.string().trim().min(1).max(20) });
+export const boardTicketSchema = z.object({ tripId: id });
+export const reviewTripSchema = z.object({
+  tripId: id,
+  overall: z.number().int().min(1).max(5),
+  onTime: z.number().int().min(1).max(5).optional(),
+  comfort: z.number().int().min(1).max(5).optional(),
+  parcels: z.number().int().min(1).max(5).optional(),
+  staff: z.number().int().min(1).max(5).optional(),
+  comment: z.string().trim().max(1000).optional(),
+});
 
 export type CreateRouteInput = z.infer<typeof createRouteSchema>;
 export type CreateTripInput = z.infer<typeof createTripSchema>;

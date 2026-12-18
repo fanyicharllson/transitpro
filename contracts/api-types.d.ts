@@ -204,6 +204,44 @@ export interface Ticket {
   payment: { method: PaymentMethod; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED' };
 }
 
+export interface TripReview {
+  id: string;
+  tripId: string;
+  overall: number;
+  onTime: number | null;
+  comfort: number | null;
+  parcels: number | null;
+  staff: number | null;
+  comment: string | null;
+  createdAt: string;
+}
+
+export type BoardingRefusal =
+  | 'WRONG_TRIP'
+  | 'NOT_PAID'
+  | 'TRIP_NOT_BOARDING'
+  | 'BOARDING_CLOSED'
+  | 'CANCELLED'
+  | 'TRIP_DEPARTED'
+  | 'ALREADY_BOARDED';
+
+export type BoardingResult =
+  | {
+      ok: false;
+      reason: BoardingRefusal;
+      message: string;
+      boardedAt?: string;
+      seatNumber?: number;
+    }
+  | {
+      ok: true;
+      ticketCode: string;
+      passengerName: string;
+      seatNumber: number;
+      boardedAt: string;
+      passengers: { boarded: number; sold: number };
+    };
+
 // GET /booking/routes · POST /booking/routes { originCity, destinationCity, durationMinutes, basePrice }
 // Screen: Web · Trips & booking, Schedule
 export interface RouteRow {
