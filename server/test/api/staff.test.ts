@@ -1,4 +1,5 @@
 import request from 'supertest';
+import bcrypt from 'bcryptjs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { app } from '../../src/app';
 import { prisma } from '../../src/lib/prisma';
@@ -113,6 +114,50 @@ describe('Bulk invites', () => {
     const token = linkFor('bulk1@mail.cm')!;
     const r = await as(null).post(`/hr/invites/${token}/accept`, { password: PASSWORD, fullName: 'Jean Bulk Fotso' });
     expect(r.body.data.user).toMatchObject({ fullName: 'Jean Bulk Fotso', phone: null, role: 'DRIVER' });
+  });
+});
+
+describe('Employee updates and payroll', () => {
+  let hrEmail: string;
+  let employeeId: string;
+
+  it('updates branch, licence, salary and deactivates a staff account', async () => {
+    hrEmail = 'hr.update@alpha.test';
+    await prisma.user.create({
+      data: {
+        email: hrEmail,
+        fullName: 'Payroll HR',
+        role: 'HR_OFFICER',
+        passwordHash: await bcrypt.hash(PASSWORD, 4),
+        agencyId: a.id,
+        employee: { create: { agencyId: a.id, branchId: a.origin, jobTitle: 'HR Officer' } },
+      },
+    });
+    const employee = await prisma.employee.findFirstOrThrow({ where: { agencyId: a.id, user: { email: a.email.driver } } });
+    employeeId = employee.id;
+    const licenceExpiresAt = new Date(Date.now() + 90 * 86_400_000).toISOString();
+    const updated = await as(hrEmail).patch(`/hr/employees/${employeeId}`, {
+      branchId: a.destination,
+      licenceExpiresAt,
+      salary: 150000,
+      active: false,
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({ id: employeeId, branchName: 'Yaoundé · Mvan', salary: 150000, active: false });
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: a.email.driver }, select: { isActive: true } })).isActive).toBe(false);
+    expect((await as(b.email.owner).patch(`/hr/employees/${employeeId}`, { salary: 1 })).status).toBe(404);
+  });
+
+  it('runs monthly payroll once and records salaries as Finance expenses', async () => {
+    await prisma.employee.update({ where: { id: employeeId }, data: { active: true } });
+    const run = await as(hrEmail).post('/hr/payroll/run', { month: '2026-12' });
+    expect(run.status).toBe(201);
+    expect(run.body.data.createdCount).toBeGreaterThanOrEqual(1);
+    expect(run.body.data.total).toBeGreaterThanOrEqual(150000);
+    expect((await prisma.expense.findFirst({ where: { agencyId: a.id, category: 'SALARY' }, include: { recordedBy: true } }))?.category).toBe('SALARY');
+    const again = await as(hrEmail).post('/hr/payroll/run', { month: '2026-12' });
+    expect(again.body.data.createdCount).toBe(0);
+    expect(again.body.data.duplicateCount).toBeGreaterThanOrEqual(1);
   });
 });
 
