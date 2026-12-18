@@ -156,6 +156,9 @@ Every action below answers the full `ParcelDetail` (contracts), so the screen re
 | Method | Path | Who | Body / purpose | Returns | Screen | Status |
 |---|---|---|---|---|---|---|
 | POST | `/parcels` | COUNTER_AGENT, BRANCH_MANAGER | sender/receiver (name, phone, email optional), `destinationBranchId`, contents, value, **`weightKg`, `sealNumber`, `photoUrls`** (1 to 6), `homeDelivery` + `deliveryAddress`, `insured`, `codAmount`, `paymentMethod` | `201 ParcelRegistered` = parcel + **`deliveryCode` (shown once)** | Web · Register a parcel → print label + receipt | ✅ |
+| PATCH | `/parcels/:id` | COUNTER_AGENT, BRANCH_MANAGER | Edit sender, receiver, destination, contents, value, weight, seal, photos or delivery fields; only before loading | `ParcelDetail` | Web · Parcel detail | ✅ |
+| POST | `/parcels/:id/cancel` | COUNTER_AGENT, BRANCH_MANAGER | Cancel before loading; refund the fee payment and return the parcel | `ParcelDetail` | Web · Parcel detail | ✅ |
+| GET | `/parcels/:id/receipt/pdf` | COUNTER_AGENT, BRANCH_MANAGER | Server-generated parcel receipt PDF | application/pdf | Web · Register / Parcel detail | ✅ |
 | GET | `/parcels/track/:code` | public | Status + timeline, **no personal data** | `ParcelTracking` | Customer · Track parcel | ✅ |
 | GET | `/parcels` | COUNTER_AGENT, BRANCH_MANAGER | `?status=&q=&page=&limit=` (q = tracking code or phone). Parcels leaving from or arriving at my branch; owner sees all | `Paginated<ParcelListItem>` | Web · Parcels | ✅ |
 | GET | `/parcels/stats` | COUNTER_AGENT, BRANCH_MANAGER, owner | Counts by status, last 7 days (registered, fees paid), alerts (on hold, claims, late deliveries) | `ParcelStats` | Web · Agency dashboard | ✅ |

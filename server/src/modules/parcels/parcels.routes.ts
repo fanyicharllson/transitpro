@@ -11,6 +11,7 @@ import {
   listQuery,
   refuseSchema,
   registerParcelSchema,
+  editParcelSchema,
   scanSchema,
 } from './parcels.schemas';
 import * as parcels from './parcels.service';
@@ -63,6 +64,21 @@ parcelsRouter.get('/stats', requireRole('COUNTER_AGENT', 'BRANCH_MANAGER'), asyn
 // Staff app: parcels I am responsible for (driver, courier)
 parcelsRouter.get('/mine', requireRole('DRIVER', 'COURIER', 'COUNTER_AGENT', 'BRANCH_MANAGER'), async (req, res) => {
   res.json({ data: await parcels.mine(staff(req)) });
+});
+
+parcelsRouter.get('/:id/receipt/pdf', requireRole('COUNTER_AGENT', 'BRANCH_MANAGER'), validate({ params: idParam }), async (req, res) => {
+  const pdf = await parcels.receiptPdf(id(req), staff(req));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'inline; filename="transitpro-parcel-receipt.pdf"');
+  res.send(pdf);
+});
+
+parcelsRouter.patch('/:id', requireRole('COUNTER_AGENT', 'BRANCH_MANAGER'), validate({ params: idParam, body: editParcelSchema }), audit('parcel.edit'), async (req, res) => {
+  res.json({ data: await parcels.editParcel(id(req), req.body, staff(req)) });
+});
+
+parcelsRouter.post('/:id/cancel', requireRole('COUNTER_AGENT', 'BRANCH_MANAGER'), validate({ params: idParam }), audit('parcel.cancel'), async (req, res) => {
+  res.json({ data: await parcels.cancelParcel(id(req), staff(req)) });
 });
 
 // :id = database id or tracking code (what the QR label contains)

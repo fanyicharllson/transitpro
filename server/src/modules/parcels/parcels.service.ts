@@ -1,4 +1,5 @@
 import type { Prisma, ParcelStatus, Role } from '@prisma/client';
+import PDFDocument from 'pdfkit';
 import type {
   ParcelDetail,
   ParcelHoldReleased,
@@ -19,7 +20,7 @@ import * as finance from '../finance/finance.service';
 import * as payments from '../payments/payments.service';
 import { deliveredEmail, deliveryCodeEmail } from './parcels.emails';
 import { priceParcel } from './parcels.pricing';
-import type { DeliverInput, ListQuery, RegisterParcelInput, ScanInput } from './parcels.schemas';
+import type { DeliverInput, EditParcelInput, ListQuery, RegisterParcelInput, ScanInput } from './parcels.schemas';
 
 // Owner: Lead (Fanyi Charllson). Parcels & Courier: the module that answers the lecturer's questions.
 //
@@ -293,6 +294,120 @@ export async function registerParcel(input: RegisterParcelInput, ctx: StaffConte
   const full = await prisma.parcel.findUniqueOrThrow({ where: { id: created.parcelId }, include: detailInclude });
   emailDeliveryCode(full, delivery.code);
   return { parcel: toDetail(full), deliveryCode: delivery.code };
+}
+
+export async function editParcel(idOrCode: string, input: EditParcelInput, ctx: StaffContext): Promise<ParcelDetail> {
+  const staff = await loadStaff(ctx);
+  const parcel = await findParcel(idOrCode, ctx.agencyId);
+  if (parcel.status !== 'REGISTERED') throw conflict('A parcel can be edited only before it is loaded');
+  if (!worksAt(staff, parcel.originBranchId)) throw forbidden('Only staff of the departure branch can edit this parcel');
+
+  if (input.destinationBranchId) {
+    const destination = await prisma.branch.findFirst({ where: { id: input.destinationBranchId, agencyId: ctx.agencyId }, select: { id: true } });
+    if (!destination) throw badRequest('Unknown destination branch for this agency', { destinationBranchId: ['Choose one of your branches'] });
+    if (input.destinationBranchId === parcel.originBranchId) throw badRequest('The destination must be another branch');
+  }
+  if (input.sealNumber) {
+    const used = await prisma.parcel.findFirst({ where: { agencyId: ctx.agencyId, sealNumber: input.sealNumber, id: { not: parcel.id } }, select: { id: true } });
+    if (used) throw conflict(`Seal ${input.sealNumber} was already used on another parcel`);
+  }
+
+  const weightKg = input.weightKg ?? parcel.weightAtRegistrationKg;
+  const homeDelivery = input.homeDelivery ?? parcel.homeDelivery;
+  const insured = input.insured ?? parcel.insured;
+  const declaredValue = input.declaredValue ?? parcel.declaredValue;
+  const price = priceParcel({ weightKg, homeDelivery, insured, declaredValue });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.parcel.update({
+      where: { id: parcel.id },
+      data: {
+        ...(input.destinationBranchId ? { destinationBranchId: input.destinationBranchId } : {}),
+        ...(input.senderName !== undefined ? { senderName: input.senderName } : {}),
+        ...(input.senderPhone !== undefined ? { senderPhone: input.senderPhone } : {}),
+        ...(input.senderEmail !== undefined ? { senderEmail: input.senderEmail } : {}),
+        ...(input.receiverName !== undefined ? { receiverName: input.receiverName } : {}),
+        ...(input.receiverPhone !== undefined ? { receiverPhone: input.receiverPhone } : {}),
+        ...(input.receiverEmail !== undefined ? { receiverEmail: input.receiverEmail } : {}),
+        ...(input.declaredContents !== undefined ? { declaredContents: input.declaredContents } : {}),
+        ...(input.declaredValue !== undefined ? { declaredValue: input.declaredValue } : {}),
+        ...(input.weightKg !== undefined ? { weightAtRegistrationKg: input.weightKg } : {}),
+        ...(input.sealNumber !== undefined ? { sealNumber: input.sealNumber } : {}),
+        ...(input.photoUrls !== undefined ? { photoUrls: input.photoUrls } : {}),
+        ...(input.homeDelivery !== undefined ? { homeDelivery: input.homeDelivery, deliveryAddress: input.homeDelivery ? (input.deliveryAddress ?? parcel.deliveryAddress) : null } : {}),
+        ...(input.deliveryAddress !== undefined && input.homeDelivery !== false ? { deliveryAddress: input.deliveryAddress } : {}),
+        ...(input.insured !== undefined ? { insured: input.insured } : {}),
+        ...(input.codAmount !== undefined ? { codAmount: input.codAmount } : {}),
+        fee: price.fee,
+        insuranceFee: price.insuranceFee,
+      },
+    });
+    const agency = await tx.agency.findUniqueOrThrow({ where: { id: ctx.agencyId }, select: { commissionRate: true } });
+    for (const payment of parcel.payments) {
+      if (payment.purpose !== 'PARCEL_FEE') continue;
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          amount: price.total,
+          platformFee: Math.round((price.total * agency.commissionRate) / 100),
+        },
+      });
+    }
+  });
+  return toDetail(await findParcel(parcel.id, ctx.agencyId));
+}
+
+export async function cancelParcel(idOrCode: string, ctx: StaffContext): Promise<ParcelDetail> {
+  const staff = await loadStaff(ctx);
+  const parcel = await findParcel(idOrCode, ctx.agencyId);
+  if (parcel.status !== 'REGISTERED') throw conflict('A parcel can be cancelled only before it is loaded');
+  if (!worksAt(staff, parcel.originBranchId)) throw forbidden('Only staff of the departure branch can cancel this parcel');
+
+  await prisma.$transaction(async (tx) => {
+    await tx.parcel.update({ where: { id: parcel.id }, data: { status: 'RETURNED', currentHolderId: null } });
+    for (const payment of parcel.payments) {
+      if (payment.purpose !== 'PARCEL_FEE') continue;
+      if (payment.status === 'SUCCEEDED') {
+        await tx.payment.update({ where: { id: payment.id }, data: { status: 'REFUNDED', settledAt: new Date() } });
+      } else if (payment.status === 'PENDING') {
+        await tx.payment.update({ where: { id: payment.id }, data: { status: 'FAILED', settledAt: new Date(), failureReason: 'CANCELED' } });
+      }
+    }
+  });
+  return toDetail(await findParcel(parcel.id, ctx.agencyId));
+}
+
+export async function receiptPdf(idOrCode: string, ctx: StaffContext): Promise<Buffer> {
+  const staff = await loadStaff(ctx);
+  const parcel = await findParcel(idOrCode, ctx.agencyId);
+  if (!worksAt(staff, parcel.originBranchId)) throw forbidden('Only staff of the departure branch can print this receipt');
+
+  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Parcel receipt ${parcel.trackingCode}`, Author: 'TransitPro' } });
+  const chunks: Buffer[] = [];
+  const finished = new Promise<Buffer>((resolve, reject) => {
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+  doc.font('Helvetica-Bold').fontSize(24).fillColor('#0e1726').text('Transit', { continued: true }).fillColor('#1e4fd8').text('Pro');
+  doc.moveDown();
+  doc.font('Helvetica-Bold').fontSize(18).fillColor('#0e1726').text('Parcel receipt');
+  doc.moveDown();
+  doc.font('Helvetica').fontSize(11).fillColor('#5b6576');
+  doc.text(`Tracking code: ${parcel.trackingCode}`);
+  doc.text(`Route: ${parcel.originBranch.city} - ${parcel.destinationBranch.city}`);
+  doc.text(`Sender: ${parcel.senderName} (${parcel.senderPhone})`);
+  doc.text(`Receiver: ${parcel.receiverName} (${parcel.receiverPhone})`);
+  doc.text(`Contents: ${parcel.declaredContents}`);
+  doc.text(`Weight: ${parcel.weightAtRegistrationKg} kg`);
+  doc.text(`Seal: ${parcel.sealNumber}`);
+  doc.text(`Status: ${parcel.status}`);
+  doc.moveDown();
+  doc.font('Helvetica-Bold').fontSize(12).fillColor('#0e1726').text(`Paid: ${parcel.fee + parcel.insuranceFee} FCFA`);
+  doc.moveDown();
+  doc.font('Helvetica').fontSize(9).fillColor('#5b6576').text('Keep this receipt and the parcel tracking code for collection and claims.');
+  doc.end();
+  return finished;
 }
 
 // The fee payment failed (refused, no answer, not enough money): try again, maybe cash or another number

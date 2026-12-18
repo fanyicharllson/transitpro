@@ -72,6 +72,27 @@ export const refuseSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 });
 
+export const editParcelSchema = z
+  .object({
+    destinationBranchId: z.string().min(1).max(40).optional(),
+    senderName: z.string().trim().min(2).max(100).optional(),
+    senderPhone: phoneSchema.optional(),
+    senderEmail: optionalEmail,
+    receiverName: z.string().trim().min(2).max(100).optional(),
+    receiverPhone: phoneSchema.optional(),
+    receiverEmail: optionalEmail,
+    declaredContents: z.string().trim().min(2).max(300).optional(),
+    declaredValue: money.optional(),
+    weightKg: z.number().positive().max(500).optional(),
+    sealNumber: z.string().trim().min(1).max(40).optional(),
+    photoUrls: z.array(photoUrl).min(1).max(6).optional(),
+    homeDelivery: z.boolean().optional(),
+    deliveryAddress: z.string().trim().max(300).nullable().optional(),
+    insured: z.boolean().optional(),
+    codAmount: z.number().int().positive().nullable().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Give at least one field to update');
+
 export const listQuery = z.object({
   status: z
     .enum(['REGISTERED', 'LOADED', 'IN_TRANSIT', 'ARRIVED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'ON_HOLD', 'REFUSED', 'RETURNED'])
@@ -89,3 +110,4 @@ export type RegisterParcelInput = z.infer<typeof registerParcelSchema>;
 export type ScanInput = z.infer<typeof scanSchema>;
 export type DeliverInput = z.infer<typeof deliverSchema>;
 export type ListQuery = z.infer<typeof listQuery>;
+export type EditParcelInput = z.infer<typeof editParcelSchema>;

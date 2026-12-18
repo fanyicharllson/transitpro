@@ -18,6 +18,31 @@ const door = (otp: string) => ({ otp, photoUrl: 'https://example.com/d.jpg', lat
 const wrongCode = (otp: string) => (otp === '0000' ? '1111' : '0000');
 
 describe('Register', () => {
+  it('edits and cancels only before loading, prints a receipt, and refunds the fee', async () => {
+    const reg = await as(a.email.agent).post('/parcels', parcelBody(a));
+    expect(reg.status).toBe(201);
+    const code = reg.body.data.parcel.trackingCode as string;
+    const edited = await as(a.email.agent).patch(`/parcels/${code}`, {
+      receiverName: 'New Receiver',
+      weightKg: 5,
+      sealNumber: `EDIT-${code}`,
+      destinationBranchId: a.destination,
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.data).toMatchObject({ receiver: { name: 'New Receiver' }, security: { weightAtRegistrationKg: 5, sealNumber: `EDIT-${code}` } });
+    const receipt = await as(a.email.agent).get(`/parcels/${code}/receipt/pdf`);
+    expect(receipt.status).toBe(200);
+    expect(receipt.headers['content-type']).toMatch(/application\/pdf/);
+    const cancelled = await as(a.email.agent).post(`/parcels/${code}/cancel`);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.data.status).toBe('RETURNED');
+  });
+  it('does not let another branch edit or cancel a parcel', async () => {
+    const reg = await as(a.email.agent).post('/parcels', parcelBody(a));
+    const code = reg.body.data.parcel.trackingCode as string;
+    expect((await as(a.email.destAgent).patch(`/parcels/${code}`, { receiverName: 'Wrong Branch' })).status).toBe(403);
+    expect((await as(a.email.destAgent).post(`/parcels/${code}/cancel`)).status).toBe(403);
+  });
   it('prices, seals and gives the delivery code once', async () => {
     const r = await as(a.email.agent).post('/parcels', parcelBody(a));
     expect(r.status).toBe(201);
