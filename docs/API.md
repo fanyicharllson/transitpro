@@ -85,8 +85,8 @@ Status: ✅ built · 🧱 stub (returns 501, owner builds it)
 
 | Method | Path | Who | Body / purpose | Returns | Screen | Status |
 |---|---|---|---|---|---|---|
-| GET | `/agencies` | public | Verified agencies only, `?q=&sort=rating` | `Paginated<AgencyListItem>` | Customer · Verified agencies | 🧱 |
-| GET | `/agencies/:slug` | public | Profile, rating breakdown, today's departures | `AgencyProfile` | Customer · Agency profile | 🧱 |
+| GET | `/agencies` | public | Verified agencies only, `?q=&sort=rating\|name&page=&limit=` | `Paginated<AgencyListItem>` | Customer · Verified agencies | ✅ |
+| GET | `/agencies/:slug` | public | Profile, rating breakdown, today's departures | `AgencyProfile` | Customer · Agency profile | ✅ |
 | POST | `/agencies/register` | public | `{ agency: { name, headOffice, phone, email, rccmNumber?, niuNumber? }, owner: { fullName, email, phone, password } }` | `201 AgencyRegistered` + cookie (owner logged in, agency `PENDING`) | Web · Register your agency | ✅ |
 | GET | `/agencies/me/documents` | AGENCY_OWNER | The agency's documents (never the storage URL) | `AgencyDocumentView[]` | Web · Pending page, Settings | ✅ |
 | PUT | `/agencies/me/documents/:type` | AGENCY_OWNER (PENDING, REJECTED or APPROVED) | **Body = the file itself**, `Content-Type` image/jpeg, png, webp or application/pdf, max 5 MB. `:type` = RCCM, NIU, OWNER_CNI_FRONT, OWNER_CNI_BACK, TRANSPORT_LICENCE. Again = replaces (the old file is deleted) | `AgencyDocumentView` | Web · Pending page, Settings | ✅ |

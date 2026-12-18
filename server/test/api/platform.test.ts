@@ -136,6 +136,20 @@ describe('Agencies (tenants)', () => {
     owner: { fullName: 'Nord Owner', email: 'owner@nord.cm', phone: '677000011', password: PASSWORD },
   };
   let id: string;
+  it('lists only approved agencies and exposes a public profile', async () => {
+    const list = await as(null).get('/agencies?q=alpha&sort=name&page=1&limit=20');
+    expect(list.status).toBe(200);
+    expect(list.body.data.items[0]).toMatchObject({ slug: 'alpha', name: 'alpha Voyages' });
+    expect(list.body.data.items[0]).not.toHaveProperty('phone');
+    expect(list.body.data.items[0]).not.toHaveProperty('email');
+
+    const profile = await as(null).get('/agencies/alpha');
+    expect(profile.status).toBe(200);
+    expect(profile.body.data).toMatchObject({ slug: 'alpha', branchCount: 2, busCount: 1 });
+    expect(profile.body.data).not.toHaveProperty('phone');
+    expect(profile.body.data).not.toHaveProperty('email');
+    expect((await as(null).get('/agencies/not-a-real-agency')).status).toBe(404);
+  });
   it('registers an agency that waits for verification', async () => {
     const r = await as(null).post('/agencies/register', signup);
     expect(r.status).toBe(201);

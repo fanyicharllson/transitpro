@@ -1,4 +1,4 @@
-import type { AgencyRegistered, BranchRow, PendingAgency, PlatformOverview } from '@contracts/api-types';
+import type { AgencyBadge, AgencyListItem, AgencyProfile, AgencyRegistered, BranchRow, Paginated, PendingAgency, PlatformOverview } from '@contracts/api-types';
 import { prisma } from '../../lib/prisma';
 import { queueEmail } from '../../lib/email';
 import { addedByTeamEmail, applicationReceivedEmail, rejectedEmail, verifiedEmail } from './agencies.emails';
@@ -30,6 +30,127 @@ async function uniqueSlug(name: string): Promise<string> {
     const slug = n === 1 ? base : `${base}-${n}`;
     if (!(await prisma.agency.findUnique({ where: { slug }, select: { id: true } }))) return slug;
   }
+}
+
+const PUBLIC_BADGE_COLORS = ['#F5C46B', '#8FC7B6', '#A9B9E6', '#D9A5C1', '#A8C88A', '#E1A87A'];
+
+function publicBadge(a: { id: string; slug: string; name: string; badgeUntil: Date | null; ratingAvg: number }): AgencyBadge {
+  const words = a.name.normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
+  const initials = words.slice(0, 2).map((word) => word[0]).join('').toUpperCase();
+  const hash = [...a.slug].reduce((value, char) => (value * 31 + (char.codePointAt(0) ?? 0)) >>> 0, 7);
+  return {
+    id: a.id,
+    slug: a.slug,
+    name: a.name,
+    initials,
+    color: PUBLIC_BADGE_COLORS[hash % PUBLIC_BADGE_COLORS.length],
+    verified: !!a.badgeUntil && a.badgeUntil > new Date(),
+    rating: Math.round(a.ratingAvg * 10) / 10,
+  };
+}
+
+export async function listPublic(query: { q?: string; sort: 'rating' | 'name'; page: number; limit: number }): Promise<Paginated<AgencyListItem>> {
+  const where = {
+    status: 'APPROVED' as const,
+    ...(query.q
+      ? {
+          OR: [
+            { name: { contains: query.q, mode: 'insensitive' as const } },
+            { slug: { contains: query.q, mode: 'insensitive' as const } },
+            { branches: { some: { city: { contains: query.q, mode: 'insensitive' as const } } } },
+          ],
+        }
+      : {}),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.agency.findMany({
+      where,
+      include: { branches: { select: { city: true } }, _count: { select: { reviews: true } } },
+      orderBy: query.sort === 'name'
+        ? [{ name: 'asc' as const }, { ratingAvg: 'desc' as const }]
+        : [{ ratingAvg: 'desc' as const }, { name: 'asc' as const }],
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    }),
+    prisma.agency.count({ where }),
+  ]);
+  return {
+    items: rows.map((agency) => ({
+      ...publicBadge(agency),
+      reviewCount: agency._count.reviews,
+      cities: [...new Set(agency.branches.map((branch) => branch.city))].sort(),
+    })),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+}
+
+export async function publicProfile(slug: string): Promise<AgencyProfile> {
+  const agency = await prisma.agency.findFirst({
+    where: { slug, status: 'APPROVED' },
+    include: {
+      branches: { select: { id: true } },
+      buses: { select: { busClass: true } },
+      reviews: {
+        where: { tripId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        include: { trip: { select: { id: true } } },
+      },
+      _count: { select: { reviews: true } },
+    },
+  });
+  if (!agency) throw notFound('Agency');
+
+  const now = new Date();
+  const doualaDay = new Date(now.getTime() + 3_600_000).toISOString().slice(0, 10);
+  const from = new Date(`${doualaDay}T00:00:00+01:00`);
+  const trips = await prisma.trip.findMany({
+    where: {
+      agencyId: agency.id,
+      departureAt: { gte: from, lt: new Date(from.getTime() + 86_400_000) },
+      status: { in: ['SCHEDULED', 'BOARDING', 'DEPARTED'] },
+    },
+    include: { destinationBranch: { select: { city: true } } },
+    orderBy: { departureAt: 'asc' },
+  });
+  const ratings = await prisma.review.aggregate({
+    where: { agencyId: agency.id, tripId: { not: null } },
+    _avg: { onTime: true, comfort: true, parcels: true, staff: true },
+  });
+  const average = (value: number | null) => value === null ? 0 : Math.round(value * 10) / 10;
+  const latest = agency.reviews[0];
+
+  return {
+    ...publicBadge(agency),
+    reviewCount: agency._count.reviews,
+    cities: [...new Set((await prisma.branch.findMany({ where: { agencyId: agency.id }, select: { city: true } })).map((branch) => branch.city))].sort(),
+    verifiedAt: agency.verifiedAt?.toISOString() ?? agency.createdAt.toISOString(),
+    since: (agency.verifiedAt ?? agency.createdAt).getUTCFullYear(),
+    branchCount: agency.branches.length,
+    busCount: agency.buses.length,
+    classes: [...new Set(agency.buses.map((bus) => bus.busClass))],
+    ratings: {
+      onTime: average(ratings._avg.onTime),
+      comfort: average(ratings._avg.comfort),
+      parcels: average(ratings._avg.parcels),
+      staff: average(ratings._avg.staff),
+    },
+    departuresToday: trips.map((trip) => ({
+      tripId: trip.id,
+      departureAt: trip.departureAt.toISOString(),
+      destinationCity: trip.destinationBranch.city,
+      price: trip.price,
+    })),
+    latestReview: latest
+      ? {
+          authorName: 'Verified passenger',
+          comment: latest.comment ?? '',
+          tripCode: latest.trip ? `TR-${latest.trip.id.slice(-4).toUpperCase()}` : '',
+        }
+      : null,
+  };
 }
 
 // Agency (PENDING) + owner account + owner's Employee row, all or nothing

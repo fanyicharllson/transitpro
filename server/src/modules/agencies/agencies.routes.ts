@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { agencyIdOf, requireAuth, requirePlatformAdmin, requireRole, setSessionCookie } from '../../middleware/auth';
 import { authLimiter } from '../../middleware/security';
 import { validate } from '../../middleware/validate';
-import { forbidden, notImplemented } from '../../lib/http-error';
+import { forbidden } from '../../lib/http-error';
 import {
   adminListQuery,
   adminPaymentsQuery,
@@ -14,6 +14,8 @@ import {
   payoutAccountSchema,
   registerAgencySchema,
   rejectAgencySchema,
+  agencySlugParams,
+  publicAgencyQuery,
 } from './agencies.schemas';
 import * as admin from './agencies.admin';
 import * as documents from './agencies.documents';
@@ -31,11 +33,11 @@ import { audit, record } from '../../lib/audit';
 export const agenciesRouter = Router();
 
 // Public (customer app): only APPROVED agencies are ever returned
-agenciesRouter.get('/', async () => {
-  throw notImplemented('List verified agencies (search, sort by rating)');
+agenciesRouter.get('/', validate({ query: publicAgencyQuery }), async (req, res) => {
+  res.json({ data: await agencies.listPublic(req.query as unknown as z.infer<typeof publicAgencyQuery>) });
 });
-agenciesRouter.get('/:slug', async () => {
-  throw notImplemented('Agency profile with rating breakdown and today\'s departures');
+agenciesRouter.get('/:slug', validate({ params: agencySlugParams }), async (req, res) => {
+  res.json({ data: await agencies.publicProfile(String(req.params.slug)) });
 });
 
 // Owner signs up the agency. The owner is logged in at once; the dashboard shows
