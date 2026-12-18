@@ -7,7 +7,7 @@ import { notImplemented } from '../../lib/http-error';
 import { audit, record } from '../../lib/audit';
 import { prisma } from '../../lib/prisma';
 import { publicUser } from '../auth/auth.service';
-import { BULK_MAX, acceptInviteSchema, bulkInviteSchema, createInviteSchema, employeesQuery, idParams, tokenParams } from './hr.schemas';
+import { BULK_MAX, acceptInviteSchema, bulkInviteSchema, createInviteSchema, employeesQuery, idParams, payrollRunSchema, tokenParams, updateEmployeeSchema } from './hr.schemas';
 import * as hr from './hr.service';
 
 // Owner: Joy (Human Resources). Invites and the staff list built by the Lead (Dec 2026).
@@ -55,12 +55,12 @@ hrRouter.get('/employees', requireRole('HR_OFFICER', 'BRANCH_MANAGER'), validate
   res.json({ data: await hr.employees(agency(req), req.query as unknown as z.infer<typeof employeesQuery>, { role: req.user!.role, branchId: me?.branchId ?? null }) });
 });
 
-hrRouter.patch('/employees/:id', requireRole('HR_OFFICER'), async () => {
-  throw notImplemented('Update staff (branch, licence, salary, deactivate)');
+hrRouter.patch('/employees/:id', requireRole('HR_OFFICER'), validate({ params: idParams, body: updateEmployeeSchema }), audit('hr.employee_update'), async (req, res) => {
+  res.json({ data: await hr.updateEmployee(agency(req), String(req.params.id), req.body) });
 });
 hrRouter.get('/alerts/licences', requireRole('HR_OFFICER', 'BRANCH_MANAGER'), async () => {
   throw notImplemented('Drivers whose licence expires in the next 30 days');
 });
-hrRouter.post('/payroll/run', requireRole('HR_OFFICER'), async () => {
-  throw notImplemented('Monthly payroll (salaries go to Finance as expenses)');
+hrRouter.post('/payroll/run', requireRole('HR_OFFICER'), validate({ body: payrollRunSchema.optional() }), audit('hr.payroll_run'), async (req, res) => {
+  res.status(201).json({ data: await hr.runPayroll(agency(req), req.body?.month, req.user!.employeeId ?? '') });
 });

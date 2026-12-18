@@ -6,7 +6,8 @@ import { queueEmail } from '../../lib/email';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http-error';
 import { hashPassword } from '../auth/auth.service';
 import { inviteEmail } from './hr.emails';
-import { createInviteSchema, type CreateInviteInput, type EmployeesQuery } from './hr.schemas';
+import { createInviteSchema, type CreateInviteInput, type EmployeesQuery, type UpdateEmployeeInput } from './hr.schemas';
+import * as finance from '../finance/finance.service';
 
 // Owner: Lead (Fanyi Charllson), for Joy's HR module. Staff accounts only come from an invite.
 //
@@ -253,6 +254,7 @@ export async function employees(agencyId: string, q: EmployeesQuery, viewer: { r
       jobTitle: e.jobTitle,
       branchName: branchName(e.branch),
       active: e.active,
+      salary: e.salary,
       licenceExpiresAt: e.licenceExpiresAt?.toISOString() ?? null,
       licenceExpiringSoon: !!e.licenceExpiresAt && e.licenceExpiresAt < soon,
     })),
@@ -260,4 +262,93 @@ export async function employees(agencyId: string, q: EmployeesQuery, viewer: { r
     limit: q.limit,
     total,
   };
+}
+
+export async function updateEmployee(agencyId: string, employeeId: string, input: UpdateEmployeeInput): Promise<EmployeeRow> {
+  const employee = await prisma.employee.findFirst({
+    where: { id: employeeId, agencyId },
+    include: { user: { select: { id: true, fullName: true, email: true, phone: true, role: true, isActive: true } }, branch: { select: { name: true, city: true } } },
+  });
+  if (!employee) throw notFound('Employee');
+  if (employee.user.role === 'AGENCY_OWNER') throw badRequest('The agency owner is managed by the agency account, not the staff page');
+
+  if (input.branchId !== undefined && input.branchId !== null) {
+    const branch = await prisma.branch.findFirst({ where: { id: input.branchId, agencyId }, select: { id: true } });
+    if (!branch) throw badRequest('Unknown branch for this agency', { branchId: ['Choose one of your branches'] });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.employee.update({
+      where: { id: employee.id },
+      data: {
+        ...(input.branchId !== undefined ? { branchId: input.branchId } : {}),
+        ...(input.licenceExpiresAt !== undefined ? { licenceExpiresAt: input.licenceExpiresAt ? new Date(input.licenceExpiresAt) : null } : {}),
+        ...(input.salary !== undefined ? { salary: input.salary } : {}),
+        ...(input.active !== undefined ? { active: input.active } : {}),
+      },
+    });
+    if (input.active !== undefined) {
+      await tx.user.update({
+        where: { id: employee.userId },
+        data: input.active
+          ? { isActive: true }
+          : { isActive: false, tokenVersion: { increment: 1 } },
+      });
+    }
+  });
+
+  const updated = await prisma.employee.findUniqueOrThrow({
+    where: { id: employeeId },
+    include: { user: { select: { fullName: true, email: true, phone: true, role: true } }, branch: { select: { name: true, city: true } } },
+  });
+  const soon = new Date(Date.now() + 30 * 86_400_000);
+  return {
+    id: updated.id,
+    fullName: updated.user.fullName,
+    email: updated.user.email,
+    phone: updated.user.phone,
+    role: updated.user.role,
+    jobTitle: updated.jobTitle,
+    branchName: branchName(updated.branch),
+    active: updated.active,
+    salary: updated.salary,
+    licenceExpiresAt: updated.licenceExpiresAt?.toISOString() ?? null,
+    licenceExpiringSoon: !!updated.licenceExpiresAt && updated.licenceExpiresAt < soon,
+  };
+}
+
+export async function runPayroll(agencyId: string, month: string | undefined, recordedById: string) {
+  const key = month ?? new Date().toISOString().slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(key)) throw badRequest('Use a month like 2026-12');
+  const recorder = await prisma.employee.findFirst({ where: { id: recordedById, agencyId }, select: { id: true, branchId: true } });
+  if (!recorder) throw forbidden('This account is not an employee of the agency');
+
+  const staff = await prisma.employee.findMany({
+    where: { agencyId, active: true, salary: { not: null, gt: 0 } },
+    include: { user: { select: { fullName: true } } },
+  });
+  const created: { employeeId: string; name: string; amount: number }[] = [];
+  const duplicate: { employeeId: string; name: string; amount: number }[] = [];
+
+  await prisma.$transaction(async (tx) => {
+    for (const employee of staff) {
+      const description = `Salary · ${key} · ${employee.user.fullName}`;
+      const exists = await tx.expense.findFirst({ where: { agencyId, category: 'SALARY', description }, select: { id: true } });
+      const amount = employee.salary!;
+      if (exists) {
+        duplicate.push({ employeeId: employee.id, name: employee.user.fullName, amount });
+        continue;
+      }
+      await finance.recordExpense(tx, {
+        agencyId,
+        category: 'SALARY',
+        amount,
+        description,
+        recordedById: recorder.id,
+        branchId: employee.branchId ?? recorder.branchId ?? undefined,
+      });
+      created.push({ employeeId: employee.id, name: employee.user.fullName, amount });
+    }
+  });
+  return { month: key, createdCount: created.length, duplicateCount: duplicate.length, total: created.reduce((sum, row) => sum + row.amount, 0), created, duplicate };
 }
