@@ -50,13 +50,13 @@ hrRouter.post('/invites/:id/cancel', requireRole('HR_OFFICER'), validate({ param
   res.json({ data: { ok: true } });
 });
 
-hrRouter.get('/employees', requireRole('HR_OFFICER', 'BRANCH_MANAGER'), validate({ query: employeesQuery }), async (req, res) => {
+hrRouter.get('/employees', requireRole('HR_OFFICER', 'BRANCH_MANAGER', 'AGENCY_OWNER'), validate({ query: employeesQuery }), async (req, res) => {
   const me = await prisma.employee.findUnique({ where: { id: req.user!.employeeId ?? '' }, select: { branchId: true } });
   res.json({ data: await hr.employees(agency(req), req.query as unknown as z.infer<typeof employeesQuery>, { role: req.user!.role, branchId: me?.branchId ?? null }) });
 });
 
 hrRouter.patch('/employees/:id', requireRole('HR_OFFICER'), validate({ params: idParams, body: updateEmployeeSchema }), audit('hr.employee_update'), async (req, res) => {
-  res.json({ data: await hr.updateEmployee(agency(req), String(req.params.id), req.body) });
+  res.json({ data: await hr.updateEmployee(agency(req), String(req.params.id), req.body, req.user!.employeeId ?? '') });
 });
 hrRouter.get('/alerts/licences', requireRole('HR_OFFICER', 'BRANCH_MANAGER'), async () => {
   throw notImplemented('Drivers whose licence expires in the next 30 days');

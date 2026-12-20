@@ -1,4 +1,4 @@
-import type { Prisma, Role } from '@prisma/client';
+import { Prisma, type Role } from '@prisma/client';
 import type { EmployeeRow, InvitePreview, Paginated, PendingInviteRow } from '@contracts/api-types';
 import { prisma } from '../../lib/prisma';
 import { inviteToken, sha256 } from '../../lib/codes';
@@ -254,7 +254,7 @@ export async function employees(agencyId: string, q: EmployeesQuery, viewer: { r
       jobTitle: e.jobTitle,
       branchName: branchName(e.branch),
       active: e.active,
-      salary: e.salary,
+      salary: viewer.role === 'HR_OFFICER' || viewer.role === 'AGENCY_OWNER' ? e.salary : null,
       licenceExpiresAt: e.licenceExpiresAt?.toISOString() ?? null,
       licenceExpiringSoon: !!e.licenceExpiresAt && e.licenceExpiresAt < soon,
     })),
@@ -264,13 +264,14 @@ export async function employees(agencyId: string, q: EmployeesQuery, viewer: { r
   };
 }
 
-export async function updateEmployee(agencyId: string, employeeId: string, input: UpdateEmployeeInput): Promise<EmployeeRow> {
+export async function updateEmployee(agencyId: string, employeeId: string, input: UpdateEmployeeInput, requesterEmployeeId: string): Promise<EmployeeRow> {
   const employee = await prisma.employee.findFirst({
     where: { id: employeeId, agencyId },
     include: { user: { select: { id: true, fullName: true, email: true, phone: true, role: true, isActive: true } }, branch: { select: { name: true, city: true } } },
   });
   if (!employee) throw notFound('Employee');
   if (employee.user.role === 'AGENCY_OWNER') throw badRequest('The agency owner is managed by the agency account, not the staff page');
+  if (employeeId === requesterEmployeeId && input.active === false) throw conflict('An HR officer cannot deactivate their own account');
 
   if (input.branchId !== undefined && input.branchId !== null) {
     const branch = await prisma.branch.findFirst({ where: { id: input.branchId, agencyId }, select: { id: true } });
@@ -319,7 +320,9 @@ export async function updateEmployee(agencyId: string, employeeId: string, input
 
 export async function runPayroll(agencyId: string, month: string | undefined, recordedById: string) {
   const key = month ?? new Date().toISOString().slice(0, 7);
-  if (!/^\d{4}-\d{2}$/.test(key)) throw badRequest('Use a month like 2026-12');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) throw badRequest('Use a month like 2026-12');
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  if (key > currentMonth) throw badRequest('A payroll month cannot be in the future');
   const recorder = await prisma.employee.findFirst({ where: { id: recordedById, agencyId }, select: { id: true, branchId: true } });
   if (!recorder) throw forbidden('This account is not an employee of the agency');
 
@@ -332,10 +335,18 @@ export async function runPayroll(agencyId: string, month: string | undefined, re
 
   await prisma.$transaction(async (tx) => {
     for (const employee of staff) {
-      const description = `Salary · ${key} · ${employee.user.fullName}`;
-      const exists = await tx.expense.findFirst({ where: { agencyId, category: 'SALARY', description }, select: { id: true } });
       const amount = employee.salary!;
-      if (exists) {
+      try {
+        await tx.payrollEntry.create({
+          data: {
+            agencyId,
+            employeeId: employee.id,
+            month: key,
+            amount,
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
         duplicate.push({ employeeId: employee.id, name: employee.user.fullName, amount });
         continue;
       }
@@ -343,7 +354,7 @@ export async function runPayroll(agencyId: string, month: string | undefined, re
         agencyId,
         category: 'SALARY',
         amount,
-        description,
+        description: `Salary · ${key} · ${employee.user.fullName}`,
         recordedById: recorder.id,
         branchId: employee.branchId ?? recorder.branchId ?? undefined,
       });

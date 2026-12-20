@@ -130,9 +130,9 @@ export const ticket: Ticket = {
 
 // ── HR ──
 export const employees: Paginated<EmployeeRow> = page([
-  { id: 'emp_jean', fullName: 'Jean Fotso', email: 'driver@etoile.test', phone: '+237690000004', role: 'DRIVER', jobTitle: 'Driver', branchName: 'Akwa', active: true, licenceExpiresAt: '2026-11-28T00:00:00.000Z', licenceExpiringSoon: true },
-  { id: 'emp_bernard', fullName: 'Bernard Atangana', email: 'courier@etoile.test', phone: '+237690000005', role: 'COURIER', jobTitle: 'Courier', branchName: 'Mvan', active: true, licenceExpiresAt: null, licenceExpiringSoon: false },
-  { id: 'emp_carine', fullName: 'Carine Ndoumbe', email: 'agent@etoile.test', phone: '+237690000003', role: 'COUNTER_AGENT', jobTitle: 'Counter agent', branchName: 'Akwa', active: true, licenceExpiresAt: null, licenceExpiringSoon: false },
+  { id: 'emp_jean', fullName: 'Jean Fotso', email: 'driver@etoile.test', phone: '+237690000004', role: 'DRIVER', jobTitle: 'Driver', branchName: 'Akwa', active: true, salary: 180000, licenceExpiresAt: '2026-11-28T00:00:00.000Z', licenceExpiringSoon: true },
+  { id: 'emp_bernard', fullName: 'Bernard Atangana', email: 'courier@etoile.test', phone: '+237690000005', role: 'COURIER', jobTitle: 'Courier', branchName: 'Mvan', active: true, salary: 160000, licenceExpiresAt: null, licenceExpiringSoon: false },
+  { id: 'emp_carine', fullName: 'Carine Ndoumbe', email: 'agent@etoile.test', phone: '+237690000003', role: 'COUNTER_AGENT', jobTitle: 'Counter agent', branchName: 'Akwa', active: true, salary: 150000, licenceExpiresAt: null, licenceExpiringSoon: false },
 ]);
 
 export const invitePreview: InvitePreview = {

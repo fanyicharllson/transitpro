@@ -251,6 +251,7 @@ model Agency {
   expenses  Expense[]
   reviews   Review[]
   payouts   Payout[]
+  payrollEntries PayrollEntry[]
 }
 
 model AgencyDocument {
@@ -536,6 +537,7 @@ model Employee {
   salary           Int?
   hiredAt          DateTime  @default(now())
   active           Boolean   @default(true)
+  payrollEntries   PayrollEntry[]
 
   drivenTrips       Trip[]              @relation("DriverTrips")
   heldParcels       Parcel[]            @relation("ParcelHolder")
@@ -547,6 +549,20 @@ model Employee {
   cashRemittances   CashRemittance[]    @relation("RemittanceEmployee")
   closedRemittances CashRemittance[]    @relation("RemittanceClosedBy")
   expenses          Expense[]
+}
+
+model PayrollEntry {
+  id         String   @id @default(cuid())
+  agencyId   String
+  agency     Agency   @relation(fields: [agencyId], references: [id])
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  month      String
+  amount     Int
+  createdAt  DateTime @default(now())
+
+  @@unique([employeeId, month])
+  @@index([agencyId, month])
 }
 
 model StaffInvite {

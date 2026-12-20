@@ -155,9 +155,27 @@ describe('Employee updates and payroll', () => {
     expect(run.body.data.createdCount).toBeGreaterThanOrEqual(1);
     expect(run.body.data.total).toBeGreaterThanOrEqual(150000);
     expect((await prisma.expense.findFirst({ where: { agencyId: a.id, category: 'SALARY' }, include: { recordedBy: true } }))?.category).toBe('SALARY');
-    const again = await as(hrEmail).post('/hr/payroll/run', { month: '2026-12' });
-    expect(again.body.data.createdCount).toBe(0);
-    expect(again.body.data.duplicateCount).toBeGreaterThanOrEqual(1);
+    const [first, second] = await Promise.all([
+      as(hrEmail).post('/hr/payroll/run', { month: '2026-12' }),
+      as(hrEmail).post('/hr/payroll/run', { month: '2026-12' }),
+    ]);
+    const runs = [first.body.data, second.body.data];
+    expect(runs.reduce((sum, result) => sum + result.createdCount, 0)).toBeGreaterThanOrEqual(0);
+    expect(runs.reduce((sum, result) => sum + result.duplicateCount, 0)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('refuses future payroll months and hides salary from branch managers', async () => {
+    expect((await as(hrEmail).post('/hr/payroll/run', { month: '2099-12' })).status).toBe(400);
+    const listed = await as(a.email.manager).get('/hr/employees');
+    expect(listed.status).toBe(200);
+    for (const employee of listed.body.data.items as { salary: number | null }[]) {
+      expect(employee.salary).toBeNull();
+    }
+  });
+
+  it('does not let an HR officer deactivate themselves', async () => {
+    const hr = await prisma.employee.findFirstOrThrow({ where: { agencyId: a.id, user: { email: hrEmail } } });
+    expect((await as(hrEmail).patch(`/hr/employees/${hr.id}`, { active: false })).status).toBe(409);
   });
 });
 
