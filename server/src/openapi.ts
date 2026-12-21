@@ -93,6 +93,8 @@ const SUMMARY: Record<string, string> = {
   'POST /hr/invites/{id}/resend': 'Send a new link',
   'POST /hr/invites/{id}/cancel': 'Cancel an invitation',
   'GET /hr/employees': 'Staff of the agency',
+  'PATCH /hr/employees/{id}': 'Update an employee branch, licence, salary or active status',
+  'POST /hr/payroll/run': 'Run monthly payroll and record salary expenses',
   'GET /finance/summary': 'Finance cards: revenue, expenses, margin, TransitPro fees, cash to hand in (today, week, month)',
   'GET /finance/revenue': 'Revenue and costs per day, route or bus',
   'GET /finance/payments': 'Payments of the agency, newest first',

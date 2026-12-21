@@ -299,8 +299,18 @@ export interface EmployeeRow {
   jobTitle: string;
   branchName: string | null;
   active: boolean;
+  salary: number | null;
   licenceExpiresAt: string | null; // drivers only
   licenceExpiringSoon: boolean; // < 30 days, shown as an alert
+}
+
+export interface PayrollRunResult {
+  month: string;
+  createdCount: number;
+  duplicateCount: number;
+  total: number;
+  created: { employeeId: string; name: string; amount: number }[];
+  duplicate: { employeeId: string; name: string; amount: number }[];
 }
 
 // POST /hr/invites body                           Screen: Web · Staff "Add staff"

@@ -30,5 +30,17 @@ export const employeesQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+export const updateEmployeeSchema = z.object({
+  branchId: z.string().min(1).max(40).nullable().optional(),
+  licenceExpiresAt: z.string().datetime({ offset: true }).nullable().optional(),
+  salary: z.number().int().positive().max(100_000_000).nullable().optional(),
+  active: z.boolean().optional(),
+});
+
+export const payrollRunSchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a month like 2026-12').optional(),
+});
+
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 export type EmployeesQuery = z.infer<typeof employeesQuery>;
+export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;

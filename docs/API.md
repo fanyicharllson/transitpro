@@ -196,14 +196,14 @@ Test accounts: `agent@etoile.test` (Douala, origin), `driver@etoile.test`, `mvan
 | Method | Path | Who | Purpose | Screen | Status |
 |---|---|---|---|---|---|
 | GET | `/hr/employees` | HR_OFFICER, BRANCH_MANAGER (+ owner) | Staff list (`role`, `q`, `page`); a branch manager sees their branch | Web · Staff | ✅ |
-| PATCH | `/hr/employees/:id` | HR_OFFICER | Branch, licence, salary, deactivate | Web · Staff | 🧱 |
+| PATCH | `/hr/employees/:id` | HR_OFFICER | `{ branchId?, licenceExpiresAt?, salary?, active? }` | `EmployeeRow` | Web · Staff | ✅ |
 | POST | `/hr/invites` | HR_OFFICER (+ owner) | `fullName, email, phone, role, branchId?` → emailed at once, or on approval while the agency is under review | Web · Staff "Invite" | ✅ |
 | GET | `/hr/invites` | HR_OFFICER (+ owner) | Invites waiting (status WAITING_APPROVAL, SENT, EXPIRED) | Web · Staff "Invited" | ✅ |
 | POST | `/hr/invites/:id/resend` · `/hr/invites/:id/cancel` | HR_OFFICER (+ owner) | New link / link stops working | Web · Staff | ✅ |
 | GET | `/hr/invites/:token` | public | Agency, role, email of the invite | Web `/invite/:token`, Staff app · Invite | ✅ |
 | POST | `/hr/invites/:token/accept` | public | `password` → creates User + Employee, sets cookie | Web and Staff app · "Set password" | ✅ |
 | GET | `/hr/alerts/licences` | HR_OFFICER, BRANCH_MANAGER | Licences expiring in 30 days | Dashboard alert | 🧱 |
-| POST | `/hr/payroll/run` | HR_OFFICER | Monthly salaries → Finance expenses | Web · Staff | 🧱 |
+| POST | `/hr/payroll/run` | HR_OFFICER | `{ month? }`; monthly salaries → Finance salary expenses | `PayrollRunResult` | Web · Staff | ✅ |
 
 ## Payments · Lead (cash, MTN Mobile Money, Orange Money)
 
