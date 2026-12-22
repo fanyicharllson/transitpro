@@ -12,7 +12,8 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/theme/colors';
-import { useLogin } from '@/modules/auth/auth.queries';
+import { useLogin, useGoogleAuth } from '@/modules/auth/auth.queries';
+import { GoogleLogo, Icon } from '@/components/ui';
 
 function isValidEmail(s: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
@@ -21,7 +22,8 @@ function isValidEmail(s: string) {
 export default function LoginScreen() {
   const router = useRouter();
   const { mutate: login, isPending, error } = useLogin();
-  const [email, setEmail] = useState('marie.ekane@gmail.com');
+  const { promptAsync: promptGoogle, isPending: googlePending, error: googleError } = useGoogleAuth();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
@@ -37,9 +39,9 @@ export default function LoginScreen() {
 
   function handleLogin() {
     if (!validate()) return;
-    login({ email: email.trim().toLowerCase(), password }, {
-      onSuccess: () => router.replace('/(customer)/(tabs)/' as never),
-    });
+    // AuthGate in _layout.tsx reads `me` and routes to the right group by role.
+    // We just need the mutation to succeed; the gate does the navigation.
+    login({ email: email.trim().toLowerCase(), password });
   }
 
   return (
@@ -75,10 +77,16 @@ export default function LoginScreen() {
         {/* Form area */}
         <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {/* Google button */}
-          <TouchableOpacity style={styles.googleBtn} activeOpacity={0.85}>
-            <Text style={styles.googleG}>G</Text>
-            <Text style={styles.googleLabel}>Continue with Google</Text>
+          <TouchableOpacity
+            style={[styles.googleBtn, googlePending && { opacity: 0.7 }]}
+            activeOpacity={0.85}
+            onPress={() => promptGoogle()}
+            disabled={googlePending}
+          >
+            <GoogleLogo />
+            <Text style={styles.googleLabel}>{googlePending ? 'Signing in…' : 'Continue with Google'}</Text>
           </TouchableOpacity>
+          {googleError ? <Text style={styles.serverError}>{googleError.message}</Text> : null}
 
           {/* Divider */}
           <View style={styles.divider}>
@@ -117,13 +125,13 @@ export default function LoginScreen() {
               placeholder="••••••••••••"
             />
             <TouchableOpacity onPress={() => setShowPw(v => !v)} style={styles.eyeBtn}>
-              <Text style={styles.eyeIcon}>{showPw ? '🙈' : '👁'}</Text>
+              <Icon name={showPw ? 'eyeOff' : 'eye'} size={20} color={Colors.inkMuted} />
             </TouchableOpacity>
           </View>
           {fieldErrors.password ? <Text style={styles.fieldError}>{fieldErrors.password}</Text> : null}
 
           {/* Forgot password */}
-          <TouchableOpacity style={styles.forgotRow}>
+          <TouchableOpacity style={styles.forgotRow} onPress={() => router.push('/(auth)/forgot-password' as never)}>
             <Text style={styles.forgotText}>Forgot password?</Text>
           </TouchableOpacity>
 
@@ -134,7 +142,8 @@ export default function LoginScreen() {
             activeOpacity={0.9}
             disabled={isPending}
           >
-            <Text style={styles.loginBtnText}>Log in  →</Text>
+            <Text style={styles.loginBtnText}>{isPending ? 'Signing in…' : 'Log in'}</Text>
+            {!isPending && <Icon name="arrowRight" size={18} color={Colors.white} />}
           </TouchableOpacity>
 
           {/* Register link */}
@@ -229,7 +238,6 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 20,
   },
-  googleG: { fontSize: 18, fontWeight: '700', color: '#4285F4' },
   googleLabel: { fontSize: 15, fontWeight: '500', color: Colors.ink },
 
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
@@ -259,7 +267,6 @@ const styles = StyleSheet.create({
   inputError: { borderColor: Colors.error },
   input: { fontSize: 15, color: Colors.ink, flex: 1 },
   eyeBtn: { padding: 8 },
-  eyeIcon: { fontSize: 16 },
   fieldError: { fontSize: 12, color: Colors.error, marginTop: 4 },
 
   forgotRow: { alignItems: 'flex-end', marginTop: 8, marginBottom: 24 },
@@ -268,9 +275,11 @@ const styles = StyleSheet.create({
   loginBtn: {
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.navy,
+    backgroundColor: Colors.primary,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     marginBottom: 24,
   },
   loginBtnText: { fontSize: 16, fontWeight: '700', color: Colors.white },

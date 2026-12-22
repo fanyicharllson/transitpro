@@ -12,18 +12,21 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/theme/colors';
-import { useRegister } from '@/modules/auth/auth.queries';
+import { useRegister, useGoogleAuth } from '@/modules/auth/auth.queries';
+import { GoogleLogo, Icon } from '@/components/ui';
 
 function isValidEmail(s: string) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim()); }
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { mutate: register, isPending, error } = useRegister();
-  const [fullName, setFullName] = useState('Marie Ekane');
-  const [email, setEmail] = useState('marie.ekane@gmail.com');
-  const [phone, setPhone] = useState('+237 6 77 18 18 90');
+  const { promptAsync: promptGoogle, isPending: googlePending, error: googleError } = useGoogleAuth();
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [accepted, setAccepted] = useState(true);
+  const [accepted, setAccepted] = useState(false);
+  const [showPw, setShowPw] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   function validate() {
@@ -41,10 +44,7 @@ export default function RegisterScreen() {
 
   function handleSubmit() {
     if (!validate()) return;
-    register(
-      { fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), password },
-      { onSuccess: () => router.replace('/(customer)/(tabs)/' as never) },
-    );
+    register({ fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), password });
   }
 
   return (
@@ -66,10 +66,16 @@ export default function RegisterScreen() {
           <Text style={styles.subtitle}>It takes less than a minute.</Text>
 
           {/* Google button */}
-          <TouchableOpacity style={styles.googleBtn} activeOpacity={0.85}>
-            <Text style={styles.googleG}>G</Text>
-            <Text style={styles.googleLabel}>Sign up with Google</Text>
+          <TouchableOpacity
+            style={[styles.googleBtn, googlePending && { opacity: 0.7 }]}
+            activeOpacity={0.85}
+            onPress={() => promptGoogle()}
+            disabled={googlePending}
+          >
+            <GoogleLogo />
+            <Text style={styles.googleLabel}>{googlePending ? 'Signing up…' : 'Sign up with Google'}</Text>
           </TouchableOpacity>
+          {googleError ? <Text style={styles.serverError}>{googleError.message}</Text> : null}
 
           {/* Divider */}
           <View style={styles.divider}>
@@ -89,17 +95,22 @@ export default function RegisterScreen() {
           ]).map(f => (
             <View key={f.key} style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>{f.label}</Text>
-              <View style={[styles.inputWrap, fieldErrors[f.key] ? styles.inputError : null]}>
+              <View style={[styles.inputWrap, f.secure && styles.inputWrapRow, fieldErrors[f.key] ? styles.inputError : null]}>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, f.secure && { flex: 1 }]}
                   value={f.value}
                   onChangeText={f.set}
                   keyboardType={f.kbType}
                   autoCapitalize={f.autoCapitalize}
-                  secureTextEntry={f.secure}
+                  secureTextEntry={f.secure && !showPw}
                   placeholder={f.placeholder}
                   placeholderTextColor={Colors.inkMuted}
                 />
+                {f.secure && (
+                  <TouchableOpacity onPress={() => setShowPw(v => !v)} style={styles.eyeBtn}>
+                    <Icon name={showPw ? 'eyeOff' : 'eye'} size={20} color={Colors.inkMuted} />
+                  </TouchableOpacity>
+                )}
               </View>
               {fieldErrors[f.key] ? <Text style={styles.fieldError}>{fieldErrors[f.key]}</Text> : null}
             </View>
@@ -201,7 +212,6 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 20,
   },
-  googleG: { fontSize: 18, fontWeight: '700', color: '#4285F4' },
   googleLabel: { fontSize: 15, fontWeight: '500', color: Colors.ink },
 
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 },
@@ -228,6 +238,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     justifyContent: 'center',
   },
+  inputWrapRow: { flexDirection: 'row', alignItems: 'center' },
+  eyeBtn: { padding: 8 },
   inputError: { borderColor: Colors.error },
   input: { fontSize: 15, color: Colors.ink },
   fieldError: { fontSize: 12, color: Colors.error, marginTop: 4 },

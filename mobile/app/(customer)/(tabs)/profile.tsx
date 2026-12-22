@@ -11,12 +11,13 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { Colors, FontSize, FontWeight, Typography } from '@/theme';
-import { useLogout } from '@/modules/auth/auth.queries';
+import { useMe, useLogout } from '@/modules/auth/auth.queries';
 import { meCustomer } from '@contracts/mocks';
 
 interface MenuItem {
-  icon: string;
+  icon: IconName;
   label: string;
   onPress: () => void;
   danger?: boolean;
@@ -29,11 +30,13 @@ function MenuRow({ item }: { item: MenuItem }) {
       onPress={item.onPress}
       activeOpacity={0.8}
     >
-      <Text style={styles.menuIcon}>{item.icon}</Text>
+      <View style={styles.menuIconBox}>
+        <Icon name={item.icon} size={18} color={item.danger ? Colors.error : Colors.inkSecondary} />
+      </View>
       <Text style={[styles.menuLabel, item.danger && styles.menuLabelDanger]}>
         {item.label}
       </Text>
-      {!item.danger ? <Text style={styles.menuChevron}>›</Text> : null}
+      {!item.danger ? <Icon name="chevronRight" size={16} color={Colors.inkDisabled} /> : null}
     </TouchableOpacity>
   );
 }
@@ -55,9 +58,10 @@ function UserInitials({ name }: { name: string }) {
 export default function ProfileScreen() {
   const router = useRouter();
   const { mutate: logout, isPending } = useLogout();
+  const { data: me } = useMe();
 
-  // Use mock data — will be replaced when auth/me returns real data
-  const user = meCustomer;
+  // GET /auth/me is live; fall back to the mock only if it hasn't resolved yet
+  const user = me ?? meCustomer;
 
   function handleLogout() {
     Alert.alert('Log out', 'Are you sure you want to log out?', [
@@ -77,32 +81,32 @@ export default function ProfileScreen() {
 
   const menuItems: MenuItem[] = [
     {
-      icon: '🎫',
+      icon: 'ticket',
       label: 'My Tickets',
       onPress: () => router.push('/(customer)/(tabs)/trips'),
     },
     {
-      icon: '📦',
+      icon: 'box',
       label: 'My Parcels',
       onPress: () => router.push('/(customer)/(tabs)/parcels'),
     },
     {
-      icon: '🔔',
+      icon: 'bell',
       label: 'Notifications',
       onPress: () => {},
     },
     {
-      icon: '🔒',
+      icon: 'lock',
       label: 'Change Password',
       onPress: () => {},
     },
     {
-      icon: '❓',
+      icon: 'help',
       label: 'Help & Support',
       onPress: () => {},
     },
     {
-      icon: 'ℹ️',
+      icon: 'info',
       label: 'About TransitPro',
       onPress: () => {},
     },
@@ -234,7 +238,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   menuRowDanger: { backgroundColor: Colors.errorLight },
-  menuIcon: { fontSize: 20, width: 32 },
+  menuIconBox: { width: 32, alignItems: 'flex-start' },
   menuLabel: {
     flex: 1,
     fontSize: FontSize.base,
@@ -242,7 +246,6 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   menuLabelDanger: { color: Colors.error },
-  menuChevron: { fontSize: 20, color: Colors.inkDisabled },
   menuDivider: {
     height: 1,
     backgroundColor: Colors.border,
