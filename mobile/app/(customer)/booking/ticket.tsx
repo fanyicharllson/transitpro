@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -9,7 +9,9 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/theme/colors';
-import { useMyTickets } from '@/modules/booking/booking.queries';
+import { Button } from '@/components/ui/Button';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { useCancelTicket, useMyTickets } from '@/modules/booking/booking.queries';
 import { ticket as mockTicket } from '@contracts/mocks';
 
 function formatTime(iso: string) {
@@ -55,11 +57,20 @@ function QRCode({ size = 160 }: { size?: number }) {
   );
 }
 
+function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 export default function ETicketScreen() {
   const router = useRouter();
   const { code } = useLocalSearchParams<{ code: string }>();
   const { data: tickets } = useMyTickets();
   const ticket = tickets?.find(t => t.code === code) ?? mockTicket;
+  const cancel = useCancelTicket();
+  const [confirming, setConfirming] = useState(false);
+
+  const departed = new Date(ticket.departureAt).getTime() <= Date.now();
+  const canCancel = ticket.status === 'PAID' && !departed;
 
   const infoChips = [
     { label: 'Date', value: 'Tue 3' },
@@ -72,18 +83,30 @@ export default function ETicketScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
 
-        {/* ── SUCCESS HEADER ── */}
-        <View style={styles.successRow}>
-          <View style={styles.successIcon}>
-            <Text style={styles.successCheck}>✓</Text>
+        {/* ── SUCCESS / CANCELLED HEADER ── */}
+        {ticket.status === 'CANCELLED' ? (
+          <View style={styles.successRow}>
+            <View style={[styles.successIcon, { backgroundColor: Colors.errorLight }]}>
+              <Icon name="x" size={26} color={Colors.error} />
+            </View>
+            <View>
+              <Text style={styles.successTitle}>Ticket cancelled</Text>
+              <Text style={styles.successSub}>This ticket is no longer valid for boarding</Text>
+            </View>
           </View>
-          <View>
-            <Text style={styles.successTitle}>You're booked</Text>
-            <Text style={styles.successSub}>
-              Paid {(ticket.price + ticket.bookingFee).toLocaleString('fr-FR')} FCFA with MTN MoMo
-            </Text>
+        ) : (
+          <View style={styles.successRow}>
+            <View style={styles.successIcon}>
+              <Icon name="check" size={26} color={Colors.success} />
+            </View>
+            <View>
+              <Text style={styles.successTitle}>You're booked</Text>
+              <Text style={styles.successSub}>
+                Paid {(ticket.price + ticket.bookingFee).toLocaleString('fr-FR')} FCFA with MTN MoMo
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
 
         {/* ── DARK TICKET CARD ── */}
         <View style={styles.ticketCard}>
@@ -109,7 +132,7 @@ export default function ETicketScreen() {
             {/* Dashed line with bus icon */}
             <View style={styles.ticketRouteLine}>
               <View style={styles.dashedLineLeft} />
-              <Text style={styles.busEmoji}>🚌</Text>
+              <Icon name="bus" size={18} color="rgba(255,255,255,0.5)" />
               <View style={styles.dashedLineRight} />
             </View>
             <View style={[styles.ticketTimeBlock, { alignItems: 'flex-end' }]}>
@@ -157,11 +180,11 @@ export default function ETicketScreen() {
         {/* ── ACTION BUTTONS ── */}
         <View style={styles.actionRow}>
           <TouchableOpacity style={styles.actionBtn}>
-            <Text style={styles.actionBtnIcon}>📅</Text>
+            <Icon name="cal" size={18} color={Colors.inkSecondary} />
             <Text style={styles.actionBtnText}>Add to calendar</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionBtn}>
-            <Text style={styles.actionBtnIcon}>⬆</Text>
+            <Icon name="send" size={18} color={Colors.inkSecondary} />
             <Text style={styles.actionBtnText}>Share ticket</Text>
           </TouchableOpacity>
         </View>
@@ -170,27 +193,72 @@ export default function ETicketScreen() {
           Show this QR to the conductor. It works offline. On the day you can follow your bus live.
         </Text>
 
+        {/* ── CANCEL ── */}
+        {canCancel ? (
+          <TouchableOpacity style={styles.cancelLink} onPress={() => setConfirming(true)}>
+            <Text style={styles.cancelLinkText}>Cancel ticket</Text>
+          </TouchableOpacity>
+        ) : ticket.status !== 'CANCELLED' ? (
+          <Text style={styles.cancelClosedHint}>
+            {departed ? 'Boarding closed: this ticket can no longer be cancelled.' : ''}
+          </Text>
+        ) : null}
+
         <View style={{ height: 100 }} />
       </ScrollView>
 
       {/* ── DARK FLOATING TAB BAR ── */}
       <View style={styles.tabBar}>
-        {[
-          { icon: '⌂', label: 'Home', route: '/(customer)/(tabs)/' },
-          { icon: '🎫', label: 'Trips', route: '/(customer)/(tabs)/trips', active: true },
-          { icon: '⬡', label: 'Parcels', route: '/(customer)/(tabs)/parcels' },
-          { icon: '👤', label: 'Profile', route: '/(customer)/(tabs)/profile' },
-        ].map(tab => (
+        {(
+          [
+            { icon: 'home', label: 'Home', route: '/(customer)/(tabs)/', active: false },
+            { icon: 'ticket', label: 'Trips', route: '/(customer)/(tabs)/trips', active: true },
+            { icon: 'parcelBox', label: 'Parcels', route: '/(customer)/(tabs)/parcels', active: false },
+            { icon: 'user', label: 'Profile', route: '/(customer)/(tabs)/profile', active: false },
+          ] satisfies { icon: IconName; label: string; route: string; active: boolean }[]
+        ).map(tab => (
           <TouchableOpacity
             key={tab.label}
             style={[styles.tabItem, tab.active && styles.tabItemActive]}
             onPress={() => router.replace(tab.route as Parameters<typeof router.replace>[0])}
           >
-            <Text style={[styles.tabIcon, tab.active && styles.tabIconActive]}>{tab.icon}</Text>
+            <Icon name={tab.icon} size={tab.active ? 18 : 22} color={tab.active ? Colors.navy : Colors.white} />
             {tab.active && <Text style={styles.tabLabel}>{tab.label}</Text>}
           </TouchableOpacity>
         ))}
       </View>
+
+      {/* ── CANCEL CONFIRMATION SHEET ── */}
+      {confirming && (
+        <View style={styles.sheetOverlay}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Cancel this ticket?</Text>
+            <Text style={styles.sheetBody}>
+              Your seat on {ticket.originCity} → {ticket.destinationCity}, {formatDateTime(ticket.departureAt)}, will be released.
+              {ticket.payment.method === 'CASH'
+                ? ' This was paid in cash, so refund it at the counter.'
+                : ` ${(ticket.price + ticket.bookingFee).toLocaleString('fr-FR')} FCFA will be refunded to your ${ticket.payment.method === 'MTN_MOMO' ? 'MTN MoMo' : 'Orange Money'} number.`}
+            </Text>
+            {cancel.isError && <Text style={styles.sheetError}>Could not cancel this ticket. Try again.</Text>}
+            <Button
+              title="Yes, cancel my ticket"
+              variant="danger"
+              loading={cancel.isPending}
+              onPress={() =>
+                cancel.mutate(
+                  { ticketId: ticket.id },
+                  { onSuccess: () => setConfirming(false) },
+                )
+              }
+              style={{ marginTop: 16 }}
+            />
+            <TouchableOpacity style={styles.sheetKeep} onPress={() => setConfirming(false)} disabled={cancel.isPending}>
+              <Text style={styles.sheetKeepText}>Keep my ticket</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -201,7 +269,6 @@ const styles = StyleSheet.create({
 
   successRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20 },
   successIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: Colors.successBg, alignItems: 'center', justifyContent: 'center' },
-  successCheck: { fontSize: 22, color: Colors.success, fontWeight: '900' },
   successTitle: { fontSize: 24, fontWeight: '800', color: Colors.ink },
   successSub: { fontSize: 14, color: Colors.inkSecondary, marginTop: 2 },
 
@@ -220,9 +287,8 @@ const styles = StyleSheet.create({
   ticketTime: { fontSize: 36, fontWeight: '900', color: Colors.white, letterSpacing: -1 },
   ticketTimeArrival: { color: 'rgba(255,255,255,0.5)' },
   ticketCity: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
-  ticketRouteLine: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
+  ticketRouteLine: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4 },
   dashedLineLeft: { flex: 1, height: 1, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.2)', borderStyle: 'dashed' },
-  busEmoji: { fontSize: 18, marginHorizontal: 4 },
   dashedLineRight: { flex: 1, height: 1, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.2)', borderStyle: 'dashed' },
 
   infoChips: { flexDirection: 'row', gap: 8, marginBottom: 20 },
@@ -248,10 +314,22 @@ const styles = StyleSheet.create({
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: Colors.surface, borderRadius: 14, paddingVertical: 16,
   },
-  actionBtnIcon: { fontSize: 18 },
   actionBtnText: { fontSize: 14, fontWeight: '600', color: Colors.ink },
 
   offlineHint: { fontSize: 13, color: Colors.inkSecondary, textAlign: 'center', lineHeight: 20 },
+
+  cancelLink: { marginTop: 16, alignItems: 'center', paddingVertical: 8 },
+  cancelLinkText: { fontSize: 14, fontWeight: '700', color: Colors.error },
+  cancelClosedHint: { marginTop: 16, fontSize: 13, color: Colors.inkMuted, textAlign: 'center' },
+
+  sheetOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: Colors.overlay, justifyContent: 'flex-end' },
+  sheet: { backgroundColor: Colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingBottom: 36 },
+  sheetHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.border, marginBottom: 16 },
+  sheetTitle: { fontSize: 19, fontWeight: '800', color: Colors.ink },
+  sheetBody: { fontSize: 14, color: Colors.inkSecondary, marginTop: 8, lineHeight: 20 },
+  sheetError: { fontSize: 13, color: Colors.error, marginTop: 10, textAlign: 'center' },
+  sheetKeep: { alignItems: 'center', paddingVertical: 14 },
+  sheetKeepText: { fontSize: 14, fontWeight: '700', color: Colors.ink },
 
   // Inline tab bar (matches the dark pill design)
   tabBar: {
@@ -261,7 +339,5 @@ const styles = StyleSheet.create({
   },
   tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 52, borderRadius: 26 },
   tabItemActive: { backgroundColor: Colors.orange, flexDirection: 'row', gap: 6, paddingHorizontal: 12 },
-  tabIcon: { fontSize: 22, color: Colors.white },
-  tabIconActive: { color: Colors.navy, fontSize: 20 },
   tabLabel: { fontSize: 14, fontWeight: '700', color: Colors.navy },
 });

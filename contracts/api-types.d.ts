@@ -202,6 +202,38 @@ export interface Ticket {
   price: number;
   bookingFee: number;
   payment: { method: PaymentMethod; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED' };
+  // Not on the server yet (POST /booking/reviews is 🧱) — added for the customer "Rate your trip"
+  // screen so the mock and the real response stay the same shape once it is built.
+  reviewed?: boolean;
+}
+
+// POST /booking/tickets/:id/cancel                Screen: Customer · E-ticket "Cancel ticket"
+// CUSTOMER only, before departure. No body — the ticket id is in the path.
+export interface CancelTicketResult {
+  ticket: Ticket; // status now CANCELLED
+  refund: { amount: number; method: PaymentMethod } | null; // null for CASH tickets
+}
+
+// POST /booking/reviews body                      Screen: Customer · "Rate your trip"
+// Once per completed trip (the ticket has arrived and is not already reviewed)
+export interface CreateReviewInput {
+  ticketId: string;
+  overallStars: number; // 1-5
+  onTimeStars: number; // 1-5
+  comfortStars: number; // 1-5
+  staffStars: number; // 1-5
+  comment?: string;
+}
+
+export interface Review {
+  id: string;
+  ticketId: string;
+  overallStars: number;
+  onTimeStars: number;
+  comfortStars: number;
+  staffStars: number;
+  comment?: string;
+  createdAt: string;
 }
 
 export interface TripReview {

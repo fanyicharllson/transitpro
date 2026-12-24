@@ -16,6 +16,7 @@ import type {
   Paginated,
   ParcelTracking,
   RemittanceRow,
+  Review,
   ScheduleTrip,
   ScheduleWeek,
   SeatMap,
@@ -126,6 +127,30 @@ export const ticket: Ticket = {
   price: 6000,
   bookingFee: 150,
   payment: { method: 'MTN_MOMO', status: 'SUCCEEDED' },
+  reviewed: false,
+};
+
+// GET /booking/tickets/mine — "upcoming first (soonest on top), then past ones" (docs/API.md).
+// Dates are relative to now so My trips / Cancel / Rate always demo correctly, whenever this runs.
+const day = 86_400_000;
+const inDays = (n: number) => new Date(Date.now() + n * day).toISOString();
+export const tickets: Ticket[] = [
+  { ...ticket, id: 'tkt_60201', code: 'TK-60201', status: 'PAID', departureAt: inDays(2), arrivalEta: inDays(2.2), boardingClosesAt: inDays(1.99), seatNumber: 22, reviewed: false },
+  { ...ticket, id: 'tkt_60144', code: 'TK-60144', status: 'PAID', agency: sanaga, departureAt: inDays(9), arrivalEta: inDays(9.3), boardingClosesAt: inDays(8.99), seatNumber: 8, busClass: 'CLASSIC', price: 4000, reviewed: false },
+  { ...ticket, id: 'tkt_59830', code: 'TK-59830', status: 'BOARDED', agency: mungo, departureAt: inDays(-6), arrivalEta: inDays(-5.8), boardingClosesAt: inDays(-6.01), seatNumber: 11, reviewed: false },
+  { ...ticket, id: 'tkt_58104', status: 'BOARDED', departureAt: inDays(-21), arrivalEta: inDays(-20.8), boardingClosesAt: inDays(-21.01), reviewed: true },
+  { ...ticket, id: 'tkt_57711', code: 'TK-57711', status: 'CANCELLED', agency: sanaga, departureAt: inDays(-3), arrivalEta: inDays(-2.8), boardingClosesAt: inDays(-3.01), seatNumber: 30, reviewed: false },
+];
+
+export const review: Review = {
+  id: 'rev_58104',
+  ticketId: 'tkt_58104',
+  overallStars: 5,
+  onTimeStars: 5,
+  comfortStars: 4,
+  staffStars: 5,
+  comment: 'Bus left on time and the driver was careful. Would book again.',
+  createdAt: '2026-11-03T12:30:00.000Z',
 };
 
 // ── HR ──

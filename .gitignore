@@ -30,3 +30,6 @@ coverage/
 
 # Live settings and keys: never in git
 deploy/*.env
+
+# Kombai design-system cache (local tool state, not shared)
+.kombai/
