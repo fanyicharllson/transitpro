@@ -29,21 +29,21 @@ Not counted: Booking, Fleet and HR, whose services are not written yet. Their ow
 
 ## Load test: 200 users
 
-Run: GitHub Actions > Load test, against the Docker stack with 200 concurrent users. Workflow run `51960287411`.
+Run: GitHub Actions > Load test, against the Docker stack with 200 concurrent users. Workflow run `51963558387`.
 
 Result:
 
 | Metric | Result |
 |---|---|
 | Virtual users | 200 |
-| Requests | 27,997 |
-| Iterations | 6,998 |
+| Requests | 28,017 |
+| Iterations | 7,003 |
 | HTTP error rate | 0% |
-| Checks passed | 27,992; 0 failed |
-| Average response time | 5.41 ms |
-| Median response time | 4.93 ms |
-| p95 response time | 8.67 ms |
-| Maximum response time | 406.89 ms |
+| Checks passed | 28,012; 0 failed |
+| Average response time | 5.28 ms |
+| Median response time | 4.86 ms |
+| p95 response time | 8.30 ms |
+| Maximum response time | 411.26 ms |
 
 All thresholds passed. At this workload there was no clear application bottleneck: the p95 remained far below the 2-second limit and no endpoint showed errors. The longest response was 406.89 ms. The load script has not yet produced separate p95 values for each tagged endpoint, so a future profiling run should collect per-endpoint trends to identify the first saturated endpoint precisely.
 
