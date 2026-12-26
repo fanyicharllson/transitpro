@@ -60,6 +60,7 @@ export function toTicket(t: TicketFull): Ticket {
     price: t.price,
     bookingFee: t.bookingFee,
     payment: { method: t.payment?.method ?? 'CASH', status: t.payment?.status ?? 'PENDING' },
+    reviewed: t.reviewed,
   };
 }
 
@@ -301,6 +302,10 @@ export async function reviewTrip(input: { tripId: string; overall: number; onTim
       await tx.agency.update({
         where: { id: ticket.trip.agencyId },
         data: { ratingAvg: ratings._avg.overall ?? 0 },
+      });
+      await tx.ticket.updateMany({
+        where: { passengerId: userId, tripId: input.tripId },
+        data: { reviewed: true },
       });
       return created;
     });
