@@ -27,7 +27,25 @@ Nothing leaves your computer: emails are not sent and Notch Pay is played by `te
 Result on 30 November 2026: **97 tests pass**, lines 96 %, branches 85 % of the business logic (the pipeline refuses below 70 %). Coverage report: `server/coverage/index.html`, or the artifact of the pipeline run.
 Not counted: Booking, Fleet and HR, whose services are not written yet. Their owners add tests with their code.
 
-Load test: `load/k6.js`, or GitHub > Actions > Load test. The 200-user Docker run is not available in this environment because Docker and k6 are not installed. Do not report a pass or a performance bottleneck until it is run against the Docker stack.
+## Load test: 200 users
+
+Run: GitHub Actions > Load test, against the Docker stack with 200 concurrent users. Workflow run `51960287411`.
+
+Result:
+
+| Metric | Result |
+|---|---|
+| Virtual users | 200 |
+| Requests | 27,997 |
+| Iterations | 6,998 |
+| HTTP error rate | 0% |
+| Checks passed | 27,992; 0 failed |
+| Average response time | 5.41 ms |
+| Median response time | 4.93 ms |
+| p95 response time | 8.67 ms |
+| Maximum response time | 406.89 ms |
+
+All thresholds passed. At this workload there was no clear application bottleneck: the p95 remained far below the 2-second limit and no endpoint showed errors. The longest response was 406.89 ms. Per-endpoint trends are being added to the k6 script so a later rerun can identify the first saturated endpoint more precisely.
 
 ## Still to do for the exam
 
