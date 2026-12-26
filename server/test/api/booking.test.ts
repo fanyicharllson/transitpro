@@ -454,6 +454,8 @@ describe('Reviews and boarding', () => {
     });
     expect(review.status).toBe(201);
     expect(review.body.data).toMatchObject({ tripId: boardingTripId, overall: 5, comment: 'Excellent trip' });
+    const mine = await as('customer@transitpro.test').get('/booking/tickets/mine');
+    expect(mine.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ reviewed: true })]));
     expect((await as('customer@transitpro.test').post('/booking/reviews', { tripId: boardingTripId, overall: 4 })).status).toBe(409);
   });
 });

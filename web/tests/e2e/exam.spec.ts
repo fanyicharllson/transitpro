@@ -1,4 +1,4 @@
-import { expect, request, test, type APIRequestContext } from '@playwright/test';
+import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
 
 const password = 'Password123';
 const api = '/api/v1';
@@ -18,6 +18,14 @@ async function login(email: string): Promise<APIRequestContext> {
   expect(response.status()).toBe(200);
   loginContexts.set(email, context);
   return context;
+}
+
+async function loginInDashboard(page: Page, email: string) {
+  await page.goto(`${origin}/login`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).not.toHaveURL(/\/login$/);
 }
 
 async function ensureBookingFixture() {
@@ -69,7 +77,10 @@ async function ensureBookingFixture() {
   return { manager, routes, buses, origin: origin!, destination: destination! };
 }
 
-test('agency signup, approval and staff invite', async () => {
+test('agency signup, approval and staff invite', async ({ page }) => {
+  await page.goto(`${origin}/register-agency`);
+  await expect(page.getByText('Register your agency')).toBeVisible();
+
   const suffix = Date.now();
   const ownerEmail = `e2e.owner.${suffix}@example.com`;
 
@@ -119,9 +130,12 @@ test('agency signup, approval and staff invite', async () => {
   expect(invited.status()).toBe(201);
 });
 
-test('book and pay a seat, open boarding and board the ticket', async () => {
+test('book and pay a seat, open boarding and board the ticket', async ({ page }) => {
   const fixture = await ensureBookingFixture();
   const { manager, routes, buses, origin, destination } = fixture;
+  await loginInDashboard(page, 'manager@etoile.test');
+  await page.goto(`${origin}/schedule`);
+  await expect(page.getByText('Schedule')).toBeVisible();
 
   const departureAt = new Date(Date.now() + 3 * 60 * 60_000).toISOString();
   const tripResponse = await manager.post(`${api}/booking/trips`, {
@@ -154,15 +168,16 @@ test('book and pay a seat, open boarding and board the ticket', async () => {
   const board = await agent.post(`${api}/booking/tickets/${ticket.code}/board`, {
     data: { tripId: trip.id },
   });
-  if (board.status() === 200) {
-    expect((await board.json()).data.ok).toBe(true);
-  } else {
-    expect(board.status()).toBe(501);
-  }
+  expect(board.status()).toBe(200);
+  expect((await board.json()).data.ok).toBe(true);
 });
 
-test('send, load, arrive and deliver a parcel with the delivery code', async () => {
+test('send, load, arrive and deliver a parcel with the delivery code', async ({ page }) => {
   const agent = await login('agent@etoile.test');
+  await loginInDashboard(page, 'agent@etoile.test');
+  await page.goto(`${origin}/parcels`);
+  await expect(page.getByText('Parcels')).toBeVisible();
+
   const fixture = await ensureBookingFixture();
   const { manager, routes, buses, origin, destination } = fixture;
   const tripsResponse = await manager.get(`${api}/booking/trips?date=${new Date().toISOString().slice(0, 10)}`);
@@ -203,15 +218,18 @@ test('send, load, arrive and deliver a parcel with the delivery code', async () 
   const parcel = parcelData.data.parcel;
   const deliveryCode = parcelData.data.deliveryCode as string;
 
-  await agent.post(`${api}/parcels/${parcel.trackingCode}/scan`, {
+  const loaded = await agent.post(`${api}/parcels/${parcel.trackingCode}/scan`, {
     data: { type: 'LOADED', tripId: trip.id },
   });
-  await agent.post(`${api}/parcels/${parcel.trackingCode}/scan`, { data: { type: 'DEPARTED' } });
+  expect(loaded.status()).toBe(200);
+  const departed = await agent.post(`${api}/parcels/${parcel.trackingCode}/scan`, { data: { type: 'DEPARTED' } });
+  expect(departed.status()).toBe(200);
 
   const mvanAgent = await login('mvan.agent@etoile.test');
-  await mvanAgent.post(`${api}/parcels/${parcel.trackingCode}/scan`, {
+  const arrived = await mvanAgent.post(`${api}/parcels/${parcel.trackingCode}/scan`, {
     data: { type: 'ARRIVED', weightKg: 2 },
   });
+  expect(arrived.status()).toBe(200);
   const delivered = await mvanAgent.post(`${api}/parcels/${parcel.trackingCode}/deliver`, {
     data: { otp: deliveryCode },
   });

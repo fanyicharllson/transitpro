@@ -126,6 +126,7 @@ export const ticket: Ticket = {
   price: 6000,
   bookingFee: 150,
   payment: { method: 'MTN_MOMO', status: 'SUCCEEDED' },
+  reviewed: false,
 };
 
 // ── HR ──

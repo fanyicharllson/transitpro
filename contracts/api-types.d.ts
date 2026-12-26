@@ -202,6 +202,7 @@ export interface Ticket {
   price: number;
   bookingFee: number;
   payment: { method: PaymentMethod; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED' };
+  reviewed: boolean;
 }
 
 export interface TripReview {

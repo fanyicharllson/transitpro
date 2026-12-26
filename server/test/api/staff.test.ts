@@ -150,18 +150,33 @@ describe('Employee updates and payroll', () => {
 
   it('runs monthly payroll once and records salaries as Finance expenses', async () => {
     await prisma.employee.update({ where: { id: employeeId }, data: { active: true } });
+    const secondEmployee = await prisma.employee.findFirst({
+      where: { agencyId: a.id, id: { not: employeeId }, active: true },
+    });
+    expect(secondEmployee).not.toBeNull();
+    await prisma.employee.update({ where: { id: secondEmployee!.id }, data: { salary: 200000 } });
+
     const run = await as(hrEmail).post('/hr/payroll/run', { month: '2026-12' });
     expect(run.status).toBe(201);
-    expect(run.body.data.createdCount).toBeGreaterThanOrEqual(1);
-    expect(run.body.data.total).toBeGreaterThanOrEqual(150000);
-    expect((await prisma.expense.findFirst({ where: { agencyId: a.id, category: 'SALARY' }, include: { recordedBy: true } }))?.category).toBe('SALARY');
+    expect(run.body.data.createdCount).toBe(2);
+    expect(run.body.data.total).toBe(350000);
+
     const [first, second] = await Promise.all([
       as(hrEmail).post('/hr/payroll/run', { month: '2026-12' }),
       as(hrEmail).post('/hr/payroll/run', { month: '2026-12' }),
     ]);
     const runs = [first.body.data, second.body.data];
-    expect(runs.reduce((sum, result) => sum + result.createdCount, 0)).toBeGreaterThanOrEqual(0);
-    expect(runs.reduce((sum, result) => sum + result.duplicateCount, 0)).toBeGreaterThanOrEqual(1);
+    expect(runs.reduce((sum, result) => sum + result.createdCount, 0)).toBe(0);
+    expect(runs.reduce((sum, result) => sum + result.duplicateCount, 0)).toBe(4);
+
+    const salaryExpenses = await prisma.expense.findMany({
+      where: {
+        agencyId: a.id,
+        category: 'SALARY',
+        description: { contains: '· 2026-12 ·' },
+      },
+    });
+    expect(salaryExpenses).toHaveLength(2);
   });
 
   it('refuses future payroll months and hides salary from branch managers', async () => {

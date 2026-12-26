@@ -336,17 +336,11 @@ export async function runPayroll(agencyId: string, month: string | undefined, re
   await prisma.$transaction(async (tx) => {
     for (const employee of staff) {
       const amount = employee.salary!;
-      try {
-        await tx.payrollEntry.create({
-          data: {
-            agencyId,
-            employeeId: employee.id,
-            month: key,
-            amount,
-          },
-        });
-      } catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+      const { count } = await tx.payrollEntry.createMany({
+        data: [{ agencyId, employeeId: employee.id, month: key, amount }],
+        skipDuplicates: true,
+      });
+      if (count === 0) {
         duplicate.push({ employeeId: employee.id, name: employee.user.fullName, amount });
         continue;
       }

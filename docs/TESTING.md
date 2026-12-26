@@ -27,12 +27,11 @@ Nothing leaves your computer: emails are not sent and Notch Pay is played by `te
 Result on 30 November 2026: **97 tests pass**, lines 96 %, branches 85 % of the business logic (the pipeline refuses below 70 %). Coverage report: `server/coverage/index.html`, or the artifact of the pipeline run.
 Not counted: Booking, Fleet and HR, whose services are not written yet. Their owners add tests with their code.
 
-Load test: `load/k6.js`, or GitHub > Actions > Load test. Not run yet.
+Load test: `load/k6.js`, or GitHub > Actions > Load test. The 200-user Docker run is not available in this environment because Docker and k6 are not installed. Do not report a pass or a performance bottleneck until it is run against the Docker stack.
 
 ## Still to do for the exam
 
 - Test plan (IEEE 829) and the full traceability matrix
-- End-to-end browser tests of three scenarios (Playwright)
-- The load test report with 200 users
+- The load test report with 200 users (after running the Docker stack)
 - One reviewed pull request per member, with the checklist of `.github/pull_request_template.md`
 - UAT with three real users of an agency and the validation report

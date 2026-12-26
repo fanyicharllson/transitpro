@@ -326,6 +326,18 @@ export async function editParcel(idOrCode: string, input: EditParcelInput, ctx: 
     if (used) throw conflict(`Seal ${input.sealNumber} was already used on another parcel`);
   }
 
+  const canReprice = feePayment?.status === 'FAILED';
+  const repriceFields = ['declaredValue', 'weightKg', 'insured', 'homeDelivery'] as const;
+  const shouldReprice = canReprice && repriceFields.some((field) => input[field] !== undefined);
+  const price = shouldReprice
+    ? priceParcel({
+        weightKg: input.weightKg ?? parcel.weightAtRegistrationKg,
+        insured: input.insured ?? parcel.insured,
+        declaredValue: input.declaredValue ?? parcel.declaredValue,
+        homeDelivery: input.homeDelivery ?? parcel.homeDelivery,
+      })
+    : null;
+
   await prisma.$transaction(async (tx) => {
     await moveFrom(tx, parcel.id, 'REGISTERED', {
         ...(input.destinationBranchId ? { destinationBranchId: input.destinationBranchId } : {}),
@@ -344,7 +356,11 @@ export async function editParcel(idOrCode: string, input: EditParcelInput, ctx: 
         ...(input.deliveryAddress !== undefined && input.homeDelivery !== false ? { deliveryAddress: input.deliveryAddress } : {}),
         ...(input.insured !== undefined ? { insured: input.insured } : {}),
         ...(input.codAmount !== undefined ? { codAmount: input.codAmount } : {}),
+        ...(price ? { fee: price.fee, insuranceFee: price.insuranceFee } : {}),
     });
+    if (price && feePayment) {
+      await tx.payment.update({ where: { id: feePayment.id }, data: { amount: price.total } });
+    }
     await tx.parcelEvent.create({
       data: {
         parcelId: parcel.id,
@@ -387,7 +403,7 @@ export async function cancelParcel(idOrCode: string, ctx: StaffContext): Promise
         note: 'Parcel cancelled before loading',
       },
     });
-    for (const payment of parcel.payments) {
+    for (const payment of fresh.payments) {
       if (payment.purpose !== 'PARCEL_FEE') continue;
       if (payment.status === 'SUCCEEDED') {
         if (payment.method === 'CASH') {
