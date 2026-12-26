@@ -176,7 +176,7 @@ test('send, load, arrive and deliver a parcel with the delivery code', async ({ 
   const agent = await login('agent@etoile.test');
   await loginInDashboard(page, 'agent@etoile.test');
   await page.goto(`${baseOrigin}/parcels`);
-  await expect(page.getByText('Parcels')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Parcels', exact: true })).toBeVisible();
 
   const fixture = await ensureBookingFixture();
   const { manager, routes, buses, origin, destination } = fixture;
