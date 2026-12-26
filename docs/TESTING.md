@@ -45,7 +45,7 @@ Result:
 | p95 response time | 8.67 ms |
 | Maximum response time | 406.89 ms |
 
-All thresholds passed. At this workload there was no clear application bottleneck: the p95 remained far below the 2-second limit and no endpoint showed errors. The longest response was 406.89 ms. Per-endpoint trends are being added to the k6 script so a later rerun can identify the first saturated endpoint more precisely.
+All thresholds passed. At this workload there was no clear application bottleneck: the p95 remained far below the 2-second limit and no endpoint showed errors. The longest response was 406.89 ms. The load script has not yet produced separate p95 values for each tagged endpoint, so a future profiling run should collect per-endpoint trends to identify the first saturated endpoint precisely.
 
 ## Still to do for the exam
 

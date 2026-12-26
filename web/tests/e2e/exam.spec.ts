@@ -2,15 +2,15 @@ import { expect, request, test, type APIRequestContext, type Page } from '@playw
 
 const password = 'Password123';
 const api = '/api/v1';
-const origin = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
+const baseOrigin = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
 const loginContexts = new Map<string, APIRequestContext>();
 
 async function login(email: string): Promise<APIRequestContext> {
   const existing = loginContexts.get(email);
   if (existing) return existing;
   const context = await request.newContext({
-    baseURL: origin,
-    extraHTTPHeaders: { Origin: origin },
+    baseURL: baseOrigin,
+    extraHTTPHeaders: { Origin: baseOrigin },
   });
   const response = await context.post(`${api}/auth/login`, {
     data: { email, password },
@@ -21,7 +21,7 @@ async function login(email: string): Promise<APIRequestContext> {
 }
 
 async function loginInDashboard(page: Page, email: string) {
-  await page.goto(`${origin}/login`);
+  await page.goto(`${baseOrigin}/login`);
   await page.getByLabel('Email').fill(email);
   await page.getByRole('textbox', { name: 'Password' }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -78,15 +78,15 @@ async function ensureBookingFixture() {
 }
 
 test('agency signup, approval and staff invite', async ({ page }) => {
-  await page.goto(`${origin}/register-agency`);
+  await page.goto(`${baseOrigin}/register-agency`);
   await expect(page.getByText('Register your agency')).toBeVisible();
 
   const suffix = Date.now();
   const ownerEmail = `e2e.owner.${suffix}@example.com`;
 
-  const publicContext = await request.newContext({ baseURL: origin });
+  const publicContext = await request.newContext({ baseURL: baseOrigin });
   const registered = await publicContext.post(`${api}/agencies/register`, {
-    headers: { Origin: origin },
+    headers: { Origin: baseOrigin },
     data: {
       agency: {
         name: `E2E Agency ${suffix}`,
@@ -134,8 +134,8 @@ test('book and pay a seat, open boarding and board the ticket', async ({ page })
   const fixture = await ensureBookingFixture();
   const { manager, routes, buses, origin, destination } = fixture;
   await loginInDashboard(page, 'manager@etoile.test');
-  await page.goto(`${origin}/schedule`);
-  await expect(page.getByText('Schedule')).toBeVisible();
+  await page.goto(`${baseOrigin}/schedule`);
+  await expect(page.getByRole('heading', { name: 'Schedule', exact: true })).toBeVisible();
 
   const departureAt = new Date(Date.now() + 3 * 60 * 60_000).toISOString();
   const tripResponse = await manager.post(`${api}/booking/trips`, {
@@ -175,7 +175,7 @@ test('book and pay a seat, open boarding and board the ticket', async ({ page })
 test('send, load, arrive and deliver a parcel with the delivery code', async ({ page }) => {
   const agent = await login('agent@etoile.test');
   await loginInDashboard(page, 'agent@etoile.test');
-  await page.goto(`${origin}/parcels`);
+  await page.goto(`${baseOrigin}/parcels`);
   await expect(page.getByText('Parcels')).toBeVisible();
 
   const fixture = await ensureBookingFixture();
